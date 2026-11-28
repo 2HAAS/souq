@@ -354,6 +354,38 @@
 }
 
 /* --------------------------------------------------------------------------
+   Pre-order availability messaging
+   -------------------------------------------------------------------------- */
+
+.souq-pre-order__availability {
+	margin-top: var(--souq-space-sm);
+	margin-bottom: var(--souq-space-md);
+	padding: var(--souq-space-sm) var(--souq-space-md);
+	border: 1px solid var(--souq-color-hairline);
+	border-radius: var(--souq-radius-sm);
+	background: var(--souq-color-surface);
+	font-size: 0.8125rem;
+	color: var(--souq-color-ink);
+}
+
+.souq-pre-order__availability .availability_date,
+.souq-pre-order__availability .availability_time {
+	font-weight: 500;
+}
+
+/* Sticky CTA on pre-order products reads quieter than the primary action. */
+.souq-sticky-cta--pre-order .souq-sticky-cta__button {
+	background: var(--souq-color-accent-soft);
+	color: var(--souq-color-accent-deep);
+	border-color: transparent;
+}
+
+.souq-sticky-cta--pre-order .souq-sticky-cta__button:hover,
+.souq-sticky-cta--pre-order .souq-sticky-cta__button:focus-visible {
+	background: var(--souq-color-accent-soft-deep);
+}
+
+/* --------------------------------------------------------------------------
    Accordion contents
    -------------------------------------------------------------------------- */
 

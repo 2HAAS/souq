@@ -213,53 +213,84 @@
 	   Sticky add-to-bag bar
 	   --------------------------------------------------------------------- */
 
-	function initStickyCta() {
-		var bar = document.getElementById( 'souq-sticky-cta' );
-		var addButton = document.querySelector( '.souq-product__summary .single_add_to_cart_button' );
-
-		if ( ! bar || ! addButton || ! window.IntersectionObserver ) {
-			return;
+		/**
+		 * Sync the sticky CTA button text with the main add-to-cart button so a
+		 * pre-order variation reads "Pre-order now" in the floating bar too.
+		 */
+		function syncStickyButtonText() {
+			var bar = document.getElementById( 'souq-sticky-cta' );
+			var barButton = bar ? bar.querySelector( '.souq-sticky-cta__button' ) : null;
+			var addButton = document.querySelector( '.souq-product__summary .single_add_to_cart_button' );
+			if ( ! barButton || ! addButton ) {
+				return;
+			}
+			var label = addButton.querySelector( 'span' );
+			if ( label ) {
+				barButton.textContent = label.textContent;
+			}
+			if ( addButton.getAttribute( 'data-souq-pre-order' ) === 'yes' ) {
+				bar.classList.add( 'souq-sticky-cta--pre-order' );
+			} else {
+				bar.classList.remove( 'souq-sticky-cta--pre-order' );
+			}
 		}
 
-		new IntersectionObserver(
-			function ( entries ) {
-				bar.classList.toggle( 'is-visible', ! entries[ 0 ].isIntersecting );
-			},
-			{ rootMargin: '0px 0px -10% 0px' }
-		).observe( addButton );
+		function initStickyCta() {
+			var bar = document.getElementById( 'souq-sticky-cta' );
+			var addButton = document.querySelector( '.souq-product__summary .single_add_to_cart_button' );
 
-		var barButton = bar.querySelector( '.souq-sticky-cta__button' );
-		if ( ! barButton ) {
-			return;
-		}
-
-		barButton.addEventListener( 'click', function () {
-			// If every attribute is already chosen the bar can submit directly;
-			// otherwise send the shopper up to make a selection rather than
-			// failing silently.
-			var form = document.querySelector( '.variations_form' );
-			var variationId = form ? form.querySelector( 'input.variation_id' ) : null;
-
-			if ( ! form || ( variationId && variationId.value && variationId.value !== '0' ) ) {
-				addButton.click();
+			if ( ! bar || ! addButton || ! window.IntersectionObserver ) {
 				return;
 			}
 
-			addButton.scrollIntoView( { behavior: 'smooth', block: 'center' } );
-			var firstUnset = document.querySelector( '.souq-variation-row' );
-			if ( firstUnset ) {
-				var focusable = firstUnset.querySelector( '[data-value]' );
-				if ( focusable ) {
-					focusable.focus( { preventScroll: true } );
+			syncStickyButtonText();
+
+			new IntersectionObserver(
+				function ( entries ) {
+					bar.classList.toggle( 'is-visible', ! entries[ 0 ].isIntersecting );
+				},
+				{ rootMargin: '0px 0px -10% 0px' }
+			).observe( addButton );
+
+			var barButton = bar.querySelector( '.souq-sticky-cta__button' );
+			if ( ! barButton ) {
+				return;
+			}
+
+			barButton.addEventListener( 'click', function () {
+				// If every attribute is already chosen the bar can submit directly;
+				// otherwise send the shopper up to make a selection rather than
+				// failing silently.
+				var form = document.querySelector( '.variations_form' );
+				var variationId = form ? form.querySelector( 'input.variation_id' ) : null;
+
+				if ( ! form || ( variationId && variationId.value && variationId.value !== '0' ) ) {
+					addButton.click();
+					return;
 				}
+
+				addButton.scrollIntoView( { behavior: 'smooth', block: 'center' } );
+				var firstUnset = document.querySelector( '.souq-variation-row' );
+				if ( firstUnset ) {
+					var focusable = firstUnset.querySelector( '[data-value]' );
+					if ( focusable ) {
+						focusable.focus( { preventScroll: true } );
+					}
+				}
+			} );
+		}
+
+		document.addEventListener( 'DOMContentLoaded', function () {
+			initVariationPicker();
+			initAccordions();
+			initRecommendations();
+			initStickyCta();
+
+			// Keep the sticky bar in sync when WooCommerce swaps variation data.
+			var form = document.querySelector( '.variations_form' );
+			if ( form ) {
+				form.addEventListener( 'show_variation', syncStickyButtonText );
+				form.addEventListener( 'hide_variation', syncStickyButtonText );
 			}
 		} );
-	}
-
-	document.addEventListener( 'DOMContentLoaded', function () {
-		initVariationPicker();
-		initAccordions();
-		initRecommendations();
-		initStickyCta();
-	} );
-} )( window.jQuery );
+	} )( window.jQuery );
