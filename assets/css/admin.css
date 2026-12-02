@@ -212,7 +212,15 @@
 	height: 1rem;
 	margin: 0;
 	accent-color: var(--souq-color-accent, #8b4a38);
+}
+
+.souq-field-item__control input[type="checkbox"]:not(:checked) {
 	background: var(--souq-color-ground, #fdfaf3);
+}
+
+.souq-field-item__control input[type="checkbox"]:checked {
+	background: var(--souq-color-accent, #8b4a38);
+	border-color: var(--souq-color-accent, #8b4a38);
 }
 
 /* Compact row: label + checkbox side by side */
