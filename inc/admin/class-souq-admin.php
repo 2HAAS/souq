@@ -543,14 +543,14 @@ class Admin {
 								$cfg = isset( $group_cfg[ $field_id ] ) ? $group_cfg[ $field_id ] : array();
 
 								$is_builtin = isset( $group_defs[ $field_id ] );
-								$enabled = ! array_key_exists( 'enabled', $cfg ) || ! empty( $cfg['enabled'] ) ? 'checked' : '';
+								$enabled = ! array_key_exists( 'enabled', $cfg ) || ! empty( $cfg['enabled'] ) ? ' checked="checked"' : '';
 								$order   = isset( $cfg['order'] ) ? $cfg['order'] : ( isset( $def['order'] ) ? $def['order'] : 999 );
 								$field_locked = in_array( $field_id, array( 'billing_state', 'shipping_state' ), true )
 									|| ( in_array( $field_id, array( 'billing_country', 'shipping_country' ), true ) && ! $single_country[ $group ] );
 									$label   = isset( $cfg['label'] ) ? $cfg['label'] : ( isset( $def['label'] ) ? $def['label'] : $field_id );
 									$ph      = isset( $cfg['placeholder'] ) ? $cfg['placeholder'] : ( isset( $def['placeholder'] ) ? $def['placeholder'] : '' );
 									$type    = isset( $cfg['type'] ) ? $cfg['type'] : ( isset( $def['type'] ) ? $def['type'] : 'text' );
-									$req     = array_key_exists( 'required', $cfg ) ? ( ! empty( $cfg['required'] ) ? 'checked' : '' ) : ( ! empty( $def['required'] ) ? 'checked' : '' );
+									$req     = array_key_exists( 'required', $cfg ) ? ( ! empty( $cfg['required'] ) ? ' checked="checked"' : '' ) : ( ! empty( $def['required'] ) ? ' checked="checked"' : '' );
 						$is_disabled = ( ! $is_builtin && array_key_exists( 'enabled', $cfg ) && empty( $cfg['enabled'] ) ) || $field_locked;
 						?>
 						<div class="souq-field-item<?php echo $is_disabled ? ' souq-field-item--disabled' : ''; ?>" data-field-id="<?php echo esc_attr( $field_id ); ?>" data-group="<?php echo esc_attr( $group ); ?>"<?php echo $is_builtin ? ' data-builtin="1"' : ''; ?>>
@@ -573,17 +573,17 @@ class Admin {
 
 										<div class="souq-field-item__controls">
 											<label class="souq-field-item__control">
-												<span class="souq-field-item__control-label"><?php esc_html_e( 'Label', 'souq' ); ?></label>
+												<span class="souq-field-item__control-label"><?php esc_html_e( 'Label', 'souq' ); ?></span>
 												<input type="text" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][label]" value="<?php echo esc_attr( $label ); ?>"<?php echo $is_disabled ? ' disabled' : ''; ?> />
 											</label>
 
 											<label class="souq-field-item__control">
-												<span class="souq-field-item__control-label"><?php esc_html_e( 'Placeholder', 'souq' ); ?></label>
+												<span class="souq-field-item__control-label"><?php esc_html_e( 'Placeholder', 'souq' ); ?></span>
 												<input type="text" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][placeholder]" value="<?php echo esc_attr( $ph ); ?>"<?php echo $is_disabled ? ' disabled' : ''; ?> />
 											</label>
 
 											<label class="souq-field-item__control souq-field-item--control-compact">
-												<span class="souq-field-item__control-label"><?php esc_html_e( 'Type', 'souq' ); ?></label>
+												<span class="souq-field-item__control-label"><?php esc_html_e( 'Type', 'souq' ); ?></span>
 												<select name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][type]"<?php echo $is_disabled ? ' disabled' : ''; ?>>
 													<option value="text"<?php echo $type === 'text' ? ' selected' : ''; ?>><?php esc_html_e( 'Text', 'souq' ); ?></option>
 													<option value="email"<?php echo $type === 'email' ? ' selected' : ''; ?>><?php esc_html_e( 'Email', 'souq' ); ?></option>
@@ -667,15 +667,15 @@ class Admin {
 						</div>
 						<div class="souq-field-item__controls">
 							<label class="souq-field-item__control">
-								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Label', 'souq' ); ?></label>
+								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Label', 'souq' ); ?></span>
 								<input type="text" name="souq_checkout[{{group}}][{{field_id}}][label]" value="{{label}}" />
 							</label>
 							<label class="souq-field-item__control">
-								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Placeholder', 'souq' ); ?></label>
+								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Placeholder', 'souq' ); ?></span>
 								<input type="text" name="souq_checkout[{{group}}][{{field_id}}][placeholder]" value="{{placeholder}}" />
 							</label>
 							<label class="souq-field-item__control souq-field-item--control-compact">
-								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Type', 'souq' ); ?></label>
+								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Type', 'souq' ); ?></span>
 								<select name="souq_checkout[{{group}}][{{field_id}}][type]">
 									<option value="text"><?php echo esc_html__( 'Text', 'souq' ); ?></option>
 									<option value="email"><?php echo esc_html__( 'Email', 'souq' ); ?></option>
@@ -690,7 +690,7 @@ class Admin {
 								<span><?php echo esc_html__( 'Required', 'souq' ); ?></span>
 							</label>
 							<label class="souq-field-item__control souq-field-item--control-compact souq-field-item__enabled-control">
-								<input type="checkbox" name="souq_checkout[{{group}}][{{field_id}}][enabled]" value="1" checked />
+								<input type="checkbox" name="souq_checkout[{{group}}][{{field_id}}][enabled]" value="1" checked="checked" />
 								<span><?php echo esc_html__( 'Enabled', 'souq' ); ?></span>
 							</label>
 							<button type="button" class="souq-field-item__delete" aria-label="<?php echo esc_attr__( 'Delete field', 'souq' ); ?>">&times;</button>

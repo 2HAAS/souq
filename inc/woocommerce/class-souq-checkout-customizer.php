@@ -146,6 +146,7 @@ class Checkout_Customizer {
 		}
 
 		add_filter( 'woocommerce_checkout_fields', array( $this, 'customize_checkout_fields' ), 99 );
+		add_filter( 'woocommerce_checkout_get_value', array( $this, 'get_single_country_checkout_value' ), 10, 2 );
 		add_filter( 'woocommerce_default_address_fields', array( $this, 'customize_address_fields' ), 99 );
 		add_filter( 'woocommerce_billing_fields', array( $this, 'customize_billing_fields' ), 99 );
 		add_filter( 'woocommerce_shipping_fields', array( $this, 'customize_shipping_fields' ), 99 );
@@ -197,6 +198,44 @@ class Checkout_Customizer {
 		}
 
 		return WC()->countries->get_allowed_countries();
+	}
+
+	/**
+	 * Use the only allowed country before WooCommerce builds the state field.
+	 *
+	 * @param mixed  $value Checkout value.
+	 * @param string $input Checkout field name.
+	 * @return mixed
+	 */
+	public function get_single_country_checkout_value( $value, $input ) {
+		if ( ! preg_match( '/^(billing|shipping)_country$/', $input, $country_match ) ) {
+			return $value;
+		}
+
+		$country = self::get_preselected_country( $country_match[1] );
+		return null !== $country ? $country : $value;
+	}
+
+	/**
+	 * Find a sole shipping country, or the sole country for this address group.
+	 *
+	 * @param string $group Address group.
+	 * @return string|null
+	 */
+	private static function get_preselected_country( $group ) {
+		$countries = self::get_available_countries( $group );
+
+		if ( 'billing' === $group ) {
+			$shipping_countries = self::get_available_countries( 'shipping' );
+			if ( 1 === count( $shipping_countries ) ) {
+				$shipping_country = key( $shipping_countries );
+				if ( isset( $countries[ $shipping_country ] ) ) {
+					return $shipping_country;
+				}
+			}
+		}
+
+		return 1 === count( $countries ) ? key( $countries ) : null;
 	}
 
 	/**
@@ -395,15 +434,13 @@ class Checkout_Customizer {
 					? (int) $field_cfg['order']
 					: ( isset( $field['priority'] ) ? (int) $field['priority'] : 999 );
 
-				// Hide the country selector only when WooCommerce offers one country.
+				// Preselect the only allowed country so WooCommerce can load its states.
 				if ( preg_match( '/^(billing|shipping)_country$/', $field_id, $country_match ) ) {
-					$country_codes = self::get_available_countries( $country_match[1] );
-					if ( 1 === count( $country_codes ) ) {
-						$field['default'] = key( $country_codes );
-						$field['type']    = 'hidden';
-					} else {
-						$field['type'] = 'country';
+					$country = self::get_preselected_country( $country_match[1] );
+					if ( null !== $country ) {
+						$field['default'] = $country;
 					}
+					$field['type'] = 'country';
 				}
 
 				$new_fields[ $field_id ] = $field;

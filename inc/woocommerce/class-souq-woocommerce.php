@@ -44,6 +44,7 @@ class WooCommerce {
 		add_action( 'woocommerce_review_order_after_payment_methods', array( $this, 'render_checkout_order_note' ), 10 );
 		add_action( 'woocommerce_checkout_update_order_review', array( $this, 'capture_checkout_order_note' ), 5, 1 );
 		add_filter( 'woocommerce_checkout_coupon_message', array( $this, 'checkout_coupon_message' ) );
+		add_filter( 'wc_add_to_cart_message_html', array( $this, 'suppress_buy_now_add_to_cart_notice' ) );
 		add_filter( 'woocommerce_update_order_review_fragments', array( $this, 'refresh_checkout_shipping_methods' ) );
 		add_filter( 'woocommerce_update_order_review_fragments', array( $this, 'refresh_checkout_order_review' ), 20 );
 
@@ -231,14 +232,36 @@ class WooCommerce {
 	 * normal redirect for every other add-to-cart.
 	 */
 	public function buy_now_redirect( $url ) {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing
-		if ( isset( $_POST['souq_buy_now'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['souq_buy_now'] ) ) ) {
+		if ( $this->is_buy_now_request() ) {
 			$checkout = wc_get_checkout_url();
 			if ( $checkout ) {
 				return $checkout;
 			}
 		}
 		return $url;
+	}
+
+	/**
+	 * The express checkout already confirms the purchase on the checkout page.
+	 * Keep WooCommerce's add-to-cart notice for normal cart actions.
+	 *
+	 * @param string $message Add-to-cart success notice.
+	 * @return string
+	 */
+	public function suppress_buy_now_add_to_cart_notice( $message ) {
+		return $this->is_buy_now_request() ? '' : $message;
+	}
+
+	/**
+	 * Check whether the current add-to-cart request came from the express CTA.
+	 *
+	 * @return bool
+	 */
+	private function is_buy_now_request() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return isset( $_POST['souq_buy_now'] )
+			&& is_string( $_POST['souq_buy_now'] )
+			&& '1' === sanitize_text_field( wp_unslash( $_POST['souq_buy_now'] ) );
 	}
 
 	/**
