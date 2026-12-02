@@ -99,6 +99,28 @@ class Assets {
 			$this->style( 'souq-commerce', 'commerce.css', array( 'souq-woocommerce' ) );
 		}
 
+		global $post;
+		if (
+			function_exists( 'is_checkout' )
+			&& is_checkout()
+			&& function_exists( 'is_order_received_page' )
+			&& ! is_order_received_page()
+			&& isset( $post->post_content )
+			&& has_shortcode( $post->post_content, 'woocommerce_checkout' )
+		) {
+			$checkout_script = SOUQ_DIR . '/assets/js/checkout.js';
+			wp_enqueue_script(
+				'souq-checkout',
+				SOUQ_URI . '/assets/js/checkout.js',
+				array( 'jquery', 'wc-checkout' ),
+				file_exists( $checkout_script ) ? (string) filemtime( $checkout_script ) : SOUQ_VERSION,
+				array(
+					'strategy'  => 'defer',
+					'in_footer' => true,
+				)
+			);
+		}
+
 		if ( is_front_page() ) {
 			$this->style( 'souq-homepage', 'homepage.css', array( 'souq-layout' ) );
 		}

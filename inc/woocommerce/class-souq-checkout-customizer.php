@@ -453,7 +453,16 @@ class Checkout_Customizer {
 					$field['unchecked_value'] = '';
 				}
 				if ( isset( $field_cfg['class'] ) && is_array( $field_cfg['class'] ) ) {
-					$field['class'] = $field_cfg['class'];
+					$woocommerce_classes = isset( $field['class'] ) && is_array( $field['class'] )
+						? $field['class']
+						: array();
+					$woocommerce_classes = array_diff(
+						$woocommerce_classes,
+						array( 'form-row-wide', 'form-row-first', 'form-row-last' )
+					);
+					$field['class'] = array_values(
+						array_unique( array_merge( $woocommerce_classes, $field_cfg['class'] ) )
+					);
 				}
 				$field['priority'] = isset( $field_cfg['order'] )
 					? (int) $field_cfg['order']
