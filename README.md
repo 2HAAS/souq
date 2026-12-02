@@ -6,7 +6,7 @@
 
 **Souq** is a modular, re-skinable WooCommerce storefront theme for fashion and apparel. It combines an editorial photography-led layout with practical commerce features including variation swatches, size charts, product galleries, Ajax search, recommendations, and a simplified Bangladesh-focused checkout.
 
-[![Version](https://img.shields.io/badge/version-0.2.9-8b4a38)](https://github.com/2HAAS/souq/releases/tag/v0.2.9)
+[![Version](https://img.shields.io/badge/version-0.3.0-8b4a38)](https://github.com/2HAAS/souq/releases/tag/v0.3.0)
 [![WordPress](https://img.shields.io/badge/WordPress-6.4%2B-21759b)](https://wordpress.org/)
 [![WooCommerce](https://img.shields.io/badge/WooCommerce-8.0%2B-96588a)](https://woocommerce.com/)
 [![PHP](https://img.shields.io/badge/PHP-8.0%2B-777bb4)](https://www.php.net/)
@@ -40,7 +40,7 @@
 
 ### Download a release
 
-1. Download `Souq-0.2.9.zip` from the [latest release](https://github.com/2HAAS/souq/releases/tag/v0.2.9).
+1. Download `Souq-0.3.0.zip` from the [latest release](https://github.com/2HAAS/souq/releases/tag/v0.3.0).
 2. In WordPress, open **Appearance > Themes > Add New > Upload Theme**.
 3. Upload the ZIP, install the theme, and activate it.
 4. Install and activate the [WooCommerce](https://wordpress.org/plugins/woocommerce/) plugin.
