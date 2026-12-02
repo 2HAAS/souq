@@ -1,0 +1,465 @@
+/* ==========================================================================
+   Souq Admin — Checkout Form Builder.
+   Product register · Restrained color strategy · WordPress-admin aesthetics.
+   ========================================================================== */
+
+.souq-admin-checkout {
+	max-width: 1100px;
+}
+
+/* Page header */
+
+.souq-admin-checkout > h1 {
+	font-family: var(--souq-font-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+	font-size: 1.375rem;
+	font-weight: 600;
+	letter-spacing: var(--souq-tracking-label, 0.12em);
+	text-transform: uppercase;
+	color: var(--souq-color-ink, #26221e);
+	margin: 0 0 0.5rem;
+}
+
+.souq-admin-checkout > p {
+	color: var(--souq-color-muted, #83786c);
+	font-size: 0.8125rem;
+	margin: 0 0 1.5rem;
+}
+
+/* Section headings */
+
+.souq-field-section__title {
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: var(--souq-tracking-label, 0.12em);
+	text-transform: uppercase;
+	color: var(--souq-color-muted, #83786c);
+	margin: 2rem 0 1rem;
+	padding-bottom: 0.5rem;
+	border-bottom: 1px solid var(--souq-color-hairline, #e2d9ca);
+}
+
+.souq-field-section__title:first-of-type {
+	margin-top: 0;
+	border: none;
+}
+
+/* Field list: single-column sortable rows per group (Flex 1D layout) */
+
+.souq-field-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+	margin-bottom: 1.5rem;
+}
+
+/* Field row */
+
+.souq-field-item {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.5rem 0.875rem;
+	border: 1px solid var(--souq-color-hairline, #e2d9ca);
+	border-radius: var(--souq-radius-sm, 3px);
+	background: var(--souq-color-ground, #fdfaf3);
+	cursor: grab;
+	transition: background-color 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
+}
+
+.souq-field-item:hover {
+	border-color: var(--souq-color-sand, #f0dcc0);
+	background: var(--souq-color-surface, #f6f1e6);
+}
+
+.souq-field-item--dragging {
+	opacity: 0.55;
+	cursor: grabbing;
+	background: var(--souq-color-accent-soft, #f6ebe6);
+	border-color: var(--souq-color-accent-deep, #6f3a2b);
+}
+
+.souq-field-item--drag-over {
+	border-color: var(--souq-color-accent-deep, #6f3a2b);
+	background: color-mix(in oklab, var(--souq-color-accent, #8b4a38) 8%, var(--souq-color-ground, #fdfaf3));
+}
+
+/* Disabled field row */
+
+.souq-field-item--disabled {
+	opacity: 0.5;
+	background: color-mix(in oklab, var(--souq-color-ground, #fdfaf3) 90%, transparent);
+	border-color: var(--souq-color-hairline, #e2d9ca);
+}
+
+.souq-field-item--disabled .souq-field-item__name,
+.souq-field-item--disabled .souq-field-item__id,
+.souq-field-item--disabled .souq-field-item__control-label {
+	color: var(--souq-color-muted, #83786c);
+}
+
+/* Drag handle */
+
+.souq-field-item__handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 1.25rem;
+	height: 1.25rem;
+	color: var(--souq-color-muted, #83786c);
+}
+
+.souq-field-item__handle svg {
+	width: 1rem;
+	height: 1rem;
+	display: block;
+}
+
+/* Field identity */
+
+.souq-field-item__main {
+	display: flex;
+	flex: 1;
+	gap: 0.625rem;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.souq-field-item__label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+}
+
+.souq-field-item__name {
+	font-size: 0.8125rem;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	color: var(--souq-color-ink, #26221e);
+}
+
+.souq-field-item__id {
+	font-size: 0.6875rem;
+	color: var(--souq-color-muted, #83786c);
+	font-family: var(--souq-font-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+
+/* Controls row */
+
+.souq-field-item__controls {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	flex: 1;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+/* Individual control: label + input */
+
+.souq-field-item__control {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1875rem;
+	align-items: flex-start;
+	flex-shrink: 0;
+}
+
+.souq-field-item__control-label {
+	font-size: 0.6875rem;
+	color: var(--souq-color-muted, #83786c);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.souq-field-item__control input,
+.souq-field-item__control select {
+	width: 8.5rem;
+	font-size: 0.8125rem;
+	font-family: var(--souq-font-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+	padding: 0.375rem 0.625rem;
+	border: 1px solid var(--souq-color-hairline, #e2d9ca);
+	border-radius: var(--souq-radius-sm, 3px);
+	background: var(--souq-color-ground, #fdfaf3);
+	color: var(--souq-color-ink, #26221e);
+	box-sizing: border-box;
+}
+
+.souq-field-item__control input:focus,
+.souq-field-item__control select:focus {
+	border-color: var(--souq-color-accent, #8b4a38);
+	outline: 2px solid var(--souq-color-accent, #8b4a38);
+	outline-offset: 1px;
+}
+
+.souq-field-item__control input:disabled,
+.souq-field-item__control select:disabled {
+	background: color-mix(in oklab, var(--souq-color-ground, #fdfaf3) 80%, transparent);
+	color: var(--souq-color-muted, #83786c);
+	cursor: not-allowed;
+	border-color: var(--souq-color-hairline, #e2d9ca);
+}
+
+.souq-field-item--control-compact input,
+.souq-field-item--control-compact select {
+	width: 5.5rem;
+}
+
+/* Checkbox controls: inline row */
+
+.souq-field-item__control input[type="checkbox"] {
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
+	accent-color: var(--souq-color-accent, #8b4a38);
+	background: var(--souq-color-ground, #fdfaf3);
+}
+
+/* Compact row: label + checkbox side by side */
+
+.souq-field-item__control--compact-row {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	flex-direction: row;
+}
+
+.souq-field-item__control--compact-row .souq-field-item__control-label {
+	margin: 0;
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: 400;
+	color: var(--souq-color-ink, #26221e);
+	font-size: 0.8125rem;
+}
+
+/* Delete button */
+
+.souq-field-item__delete {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	border: none;
+	border-radius: var(--souq-radius-sm, 3px);
+	background: transparent;
+	color: var(--souq-color-muted, #83786c);
+	cursor: pointer;
+	font-size: 1rem;
+	line-height: 1;
+	flex-shrink: 0;
+}
+
+.souq-field-item__delete:hover {
+	background: color-mix(in oklab, var(--souq-color-error, #9c3226) 10%, var(--souq-color-ground, #fdfaf3));
+	color: var(--souq-color-error, #9c3226);
+}
+
+.souq-field-item__delete:focus-visible {
+	outline: 2px solid var(--souq-color-accent, #8b4a38);
+	outline-offset: 2px;
+}
+
+/* Add field button */
+
+.souq-field-add {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	width: 100%;
+	padding: 0.5rem 0.875rem;
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: var(--souq-tracking-label, 0.12em);
+	text-transform: uppercase;
+	color: var(--souq-color-accent-deep, #6f3a2b);
+	background: color-mix(in oklab, var(--souq-color-accent, #8b4a38) 10%, var(--souq-color-ground, #fdfaf3));
+	border: 1px dashed var(--souq-color-hairline, #e2d9ca);
+	border-radius: var(--souq-radius-sm, 3px);
+	cursor: pointer;
+	margin-top: 0.5rem;
+}
+
+.souq-field-add:hover {
+	background: color-mix(in oklab, var(--souq-color-accent, #8b4a38) 18%, var(--souq-color-ground, #fdfaf3));
+	border-color: var(--souq-color-accent-deep, #6f3a2b);
+}
+
+.souq-field-add span {
+	font-weight: 700;
+}
+
+/* Shipping mirror checkbox: “Use same fields as billing address” */
+
+.souq-field-section__mirror {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.75rem;
+	color: var(--souq-color-muted, #83786c);
+	margin: 0 0 1rem;
+	padding: 0.5rem 0.875rem;
+	background: color-mix(in oklab, var(--souq-color-accent, #8b4a38) 6%, var(--souq-color-ground, #fdfaf3));
+	border: 1px dashed var(--souq-color-hairline, #e2d9ca);
+	border-radius: var(--souq-radius-sm, 3px);
+	cursor: pointer;
+}
+
+/* Restore pill list: built-in fields that were deleted and can be re-added */
+
+.souq-field-restore-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 1rem 0 0.5rem;
+}
+
+.souq-field-restore-list__label {
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: var(--souq-tracking-label, 0.12em);
+	text-transform: uppercase;
+	color: var(--souq-color-muted, #83786c);
+	flex: 0 0 100%;
+	margin-bottom: 0.375rem;
+}
+
+/* Restore pill: capsule-shaped button for re-adding removed built-in fields.
+   A removed WooCommerce field lives here as a capsule pill with a plus icon
+   inside it, visually separated from the active checkout fields above. */
+
+.souq-field-restore {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.75rem;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	color: var(--souq-color-ink, #26221e);
+	background: var(--souq-color-ground, #fdfaf3);
+	border: 1px solid var(--souq-color-hairline, #e2d9ca);
+	border-radius: 999px;
+	padding: 0.375rem 0.625rem 0.375rem 0.5rem;
+	cursor: pointer;
+	transition: background-color 0.1s ease, border-color 0.1s ease, box-shadow 0.1s ease;
+}
+
+.souq-field-restore:hover {
+	background: var(--souq-color-surface, #f6f1e6);
+	border-color: var(--souq-color-accent-deep, #6f3a2b);
+	box-shadow: 0 1px 2px color-mix(in oklab, black 8%);
+}
+
+.souq-field-restore:focus-visible {
+	outline: 2px solid var(--souq-color-accent, #8b4a38);
+	outline-offset: 2px;
+}
+
+.souq-field-restore__plus {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	min-width: 1.5rem;
+	min-height: 1.5rem;
+	font-size: 1rem;
+	font-weight: 700;
+	line-height: 1;
+	background: var(--souq-color-accent, #8b4a38);
+	color: var(--souq-color-ground, #fdfaf3);
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.souq-field-restore__label {
+	font-weight: 600;
+	color: var(--souq-color-ink, #26221e);
+}
+
+/* Section label for the removed-fields pill list, making the active/removed
+   separation explicit. */
+
+.souq-field-restore-list__label {
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: var(--souq-tracking-label, 0.12em);
+	text-transform: uppercase;
+	color: var(--souq-color-muted, #83786c);
+	flex: 0 0 100%;
+	margin-bottom: 0.375rem;
+}
+
+/* Save button: WP admin primary style with Souq accent */
+
+.souq-admin-checkout .button {
+	font-family: var(--souq-font-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+	font-size: 0.8125rem;
+	font-weight: 600;
+	letter-spacing: var(--souq-tracking-label, 0.12em);
+	text-transform: uppercase;
+	padding: 0.625rem 1.5rem;
+	border-radius: var(--souq-radius-md, 4px);
+	background: var(--souq-color-accent, #8b4a38);
+	color: var(--souq-color-ground, #fdfaf3);
+	border: none;
+}
+
+.souq-admin-checkout .button:hover {
+	background: var(--souq-color-accent-deep, #6f3a2b);
+}
+
+/* Notices */
+
+.souq-admin-checkout .notice {
+	border-radius: var(--souq-radius-sm, 3px);
+	border: 1px solid transparent;
+	font-size: 0.875rem;
+}
+
+.souq-admin-checkout .notice-success {
+	background: color-mix(in oklab, var(--souq-color-success, #3d6b4c) 10%, var(--souq-color-ground, #fdfaf3));
+	border-color: color-mix(in oklab, var(--souq-color-success, #3d6b4c) 35%, transparent);
+	color: var(--souq-color-ink, #26221e);
+}
+
+/* Responsive */
+
+@media (max-width: 782px) {
+	.souq-field-item {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.5rem;
+		padding: 0.625rem 0.75rem;
+	}
+
+	.souq-field-item__main {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		justify-content: space-between;
+		width: 100%;
+	}
+
+	.souq-field-item__controls {
+		justify-content: flex-start;
+		width: 100%;
+	}
+
+	.souq-field-item__control input,
+	.souq-field-item__control select {
+		width: 7rem;
+	}
+
+	.souq-field-item__control--compact-row {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.25rem;
+	}
+
+	.souq-field-add {
+		width: 100%;
+		justify-content: center;
+	}
+}

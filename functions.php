@@ -28,9 +28,13 @@ require SOUQ_DIR . '/inc/woocommerce/class-souq-size-charts.php';
 require SOUQ_DIR . '/inc/class-souq-ajax-search.php';
 require SOUQ_DIR . '/inc/class-souq-seo.php';
 require SOUQ_DIR . '/inc/woocommerce/class-souq-pre-order.php';
+require SOUQ_DIR . '/inc/woocommerce/class-souq-checkout-customizer.php';
+require SOUQ_DIR . '/inc/admin/class-souq-admin.php';
 
 Souq\Assets::instance();
 Souq\Pre_Order::instance();
+Souq\Checkout_Customizer::instance();
+Souq\Admin::instance();
 Souq\Customizer::instance();
 Souq\Block_Patterns::instance();
 Souq\Product_Grid_Block::instance();

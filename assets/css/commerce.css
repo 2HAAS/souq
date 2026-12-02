@@ -13,11 +13,18 @@
    is to break on update.
    ========================================================================== */
 
-.woocommerce-cart .souq-container,
+   /* ==========================================================================
+   This is making the UI have a huge amount of padding at the bottom of the
+   page, which is not ideal. It is commented out for now, but it may be worth
+   revisiting in the future to see if there is a better way to handle this
+   spacing issue without causing layout problems.
+   ========================================================================== */
+
+/* .woocommerce-cart .souq-container,
 .woocommerce-checkout .souq-container,
 .woocommerce-account .souq-container {
 	padding-bottom: var(--souq-space-2xl);
-}
+} */
 
 /* Page titles on the commerce flow sit quieter than a category title: the
    task matters more than the branding here. */
@@ -190,6 +197,59 @@
 /* --------------------------------------------------------------------------
    Classic checkout
    -------------------------------------------------------------------------- */
+
+.woocommerce-checkout .woocommerce-error {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	justify-content: stretch;
+	gap: var(--souq-space-3xs);
+	line-height: 1.5;
+}
+
+.woocommerce-checkout .woocommerce-error > li {
+	min-width: 0;
+	margin: 0;
+}
+
+.woocommerce-checkout .woocommerce-error > li::before {
+	content: none;
+}
+
+.woocommerce-checkout .woocommerce-error a {
+	color: var(--souq-color-ink);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.15em;
+}
+
+.woocommerce-checkout .woocommerce-error a:focus-visible {
+	outline: 2px solid var(--souq-color-error);
+	outline-offset: 2px;
+}
+
+.woocommerce-checkout .checkout-inline-error-message {
+	margin: 0.375rem 0 0;
+	color: var(--souq-color-error);
+	font-size: 0.8125rem;
+	line-height: 1.45;
+}
+
+.woocommerce-checkout form .form-row input[aria-invalid='true'],
+.woocommerce-checkout form .form-row textarea[aria-invalid='true'],
+.woocommerce-checkout form .form-row select[aria-invalid='true'] {
+	border-color: var(--souq-color-error);
+}
+
+.woocommerce-checkout form .form-row input[aria-invalid='true']:focus-visible,
+.woocommerce-checkout form .form-row textarea[aria-invalid='true']:focus-visible,
+.woocommerce-checkout form .form-row select[aria-invalid='true']:focus-visible {
+	outline: 2px solid color-mix(in oklab, var(--souq-color-error) 32%, transparent);
+	outline-offset: 2px;
+}
+
+.woocommerce-checkout form .form-row.woocommerce-invalid .select2-selection--single {
+	border-color: var(--souq-color-error) !important;
+}
 
 @media (min-width: 1000px) {
 	/* #customer_details, #order_review_heading and #order_review are siblings
@@ -380,6 +440,55 @@
 /* --------------------------------------------------------------------------
    Order received / confirmation
    -------------------------------------------------------------------------- */
+
+.souq-order-custom-fields {
+	max-width: 52rem;
+	margin-top: var(--souq-space-lg);
+}
+
+.souq-order-custom-fields h2 {
+	margin-bottom: var(--souq-space-2xs);
+	font-family: var(--souq-font-display);
+	font-size: 1.375rem;
+	font-weight: 300;
+}
+
+.souq-order-custom-fields__list {
+	margin: 0;
+	border-top: 1px solid var(--souq-color-hairline);
+}
+
+.souq-order-custom-fields__item {
+	display: grid;
+	grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 1.3fr);
+	gap: var(--souq-space-md);
+	padding-block: var(--souq-space-sm);
+	border-bottom: 1px solid var(--souq-color-hairline);
+}
+
+.souq-order-custom-fields__item dt {
+	color: var(--souq-color-muted);
+	font-size: 0.6875rem;
+	font-weight: 500;
+	letter-spacing: var(--souq-tracking-label);
+	text-transform: uppercase;
+}
+
+.souq-order-custom-fields__item dd {
+	min-width: 0;
+	margin: 0;
+	color: var(--souq-color-ink);
+	font-size: 0.9375rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+	.souq-order-custom-fields__item {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--souq-space-3xs);
+	}
+}
 
 .souq-order {
 	max-width: 52rem;
