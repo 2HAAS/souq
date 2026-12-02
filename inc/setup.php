@@ -102,16 +102,6 @@ function souq_check_woocommerce_dependency() {
 add_action( 'admin_init', 'souq_check_woocommerce_dependency' );
 
 /**
- * Default the customer country to the configured default.
- */
-add_filter( 'default_checkout_billing_country', function () {
-	return \Souq\Checkout_Customizer::get_config()['default_country'] ?? 'BD';
-} );
-add_filter( 'default_checkout_shipping_country', function () {
-	return \Souq\Checkout_Customizer::get_config()['default_country'] ?? 'BD';
-} );
-
-/**
  * Enforce the only available country when checkout is restricted to one.
  */
 function souq_force_default_country( $data ) {

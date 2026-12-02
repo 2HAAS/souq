@@ -7,11 +7,9 @@
  * * Mark each field as required or optional individually.
  * * Change field labels, placeholders and field types (text, email, tel, select, checkbox, textarea).
  * * Restrict the checkout to specific countries (shipping country lock).
- * * Configure district-based / weight-tiered shipping rates (Dhaka vs outside Dhaka, etc.).
  *
  * All settings are stored as options under the `souq_checkout` key and applied
- * via the `woocommerce_checkout_fields` filter, plus shipping zone/package
- * customisation for district-based rates.
+ * via WooCommerce checkout-field filters and order metadata.
  *
  * @package Souq
  */
@@ -162,10 +160,6 @@ class Checkout_Customizer {
 		// Country lock: if only one country is enabled, hide the country field.
 		add_filter( 'woocommerce_countries_allowed_countries', array( $this, 'allowed_countries' ), 20 );
 		add_filter( 'woocommerce_countries_shipping_countries', array( $this, 'allowed_countries' ), 20 );
-
-		// District-based shipping: add district field to packages so rates can
-		// key off district + weight.
-		add_filter( 'woocommerce_package_rates', array( $this, 'adjust_package_rates' ), 20, 2 );
 	}
 
 	/**
@@ -175,20 +169,13 @@ class Checkout_Customizer {
 	 */
 	public static function get_config() {
 		$config = (array) get_option( self::OPTION_KEY, array() );
+		unset( $config['shipping'] );
+
 		return array_merge(
 			array(
 				'fields'          => array(),
 				'deleted_fields'  => array(),
 				'countries'       => array(),
-				'default_country' => 'BD',
-				'shipping'        => array(
-					'district_based' => false,
-					'base_district'  => 'Dhaka',
-					'rates'          => array(
-						'in_district'  => array( 'label' => __( 'In-district', 'souq' ),   'under_1kg' => '0.00', 'per_extra_kg' => '0.00' ),
-						'out_district' => array( 'label' => __( 'Outside district', 'souq' ), 'under_1kg' => '0.00', 'per_extra_kg' => '0.00' ),
-					),
-				),
 			),
 			$config
 		);
@@ -810,89 +797,6 @@ class Checkout_Customizer {
 		}
 
 		return array_intersect_key( $countries, array_flip( $allowed ) );
-	}
-
-	/**
-	 * District-based shipping rate adjustment.
-	 *
-	 * Reads the district from the package destination and applies weight-tiered
-	 * rates based on the merchant's "in district" / "outside district" settings.
-	 *
-	 * @param array $rates    Keyed by rate ID => rate data.
-	 * @param array $package  WC_Package array.
-	 * @return array
-	 */
-	public function adjust_package_rates( $rates, $package ) {
-		$config   = self::get_config();
-		$shipping = isset( $config['shipping'] ) && is_array( $config['shipping'] )
-			? $config['shipping']
-			: array();
-
-		if ( empty( $shipping['district_based'] ) ) {
-			return $rates;
-		}
-
-		$base_district = ! empty( $shipping['base_district'] )
-			? sanitize_text_field( $shipping['base_district'] )
-			: 'Dhaka';
-		$destination   = isset( $package['destination']['state'] )
-			? $package['destination']['state']
-			: '';
-
-		// During checkout rate calculation, the destination state may not be
-		// populated yet, so fall back to the posted billing/shipping state.
-		if ( empty( $destination ) && isset( $_POST['billing_state'] ) ) {
-			$destination = sanitize_text_field( $_POST['billing_state'] );
-		}
-		if ( empty( $destination ) && isset( $_POST['shipping_state'] ) ) {
-			$destination = sanitize_text_field( $_POST['shipping_state'] );
-		}
-
-		// WooCommerce stores the destination state as a code (e.g. 'BD-13' for
-		// Dhaka, 'BD-08' for Cumilla) while the merchant configures the base
-		// district by name (e.g. 'Dhaka'). Resolve the code to its name before
-		// comparing, otherwise every district fell through to the "outside
-		// district" rate — Dhaka was charged 130 just like everywhere else.
-		$destination_country = isset( $package['destination']['country'] ) ? $package['destination']['country'] : 'BD';
-		$destination_states  = \WC()->countries->get_states( $destination_country );
-		$destination_states  = is_array( $destination_states ) ? $destination_states : array();
-		$destination_name    = isset( $destination_states[ $destination ] )
-			? $destination_states[ $destination ]
-			: $destination;
-
-		$in_district = strcasecmp( $destination_name, $base_district ) === 0;
-
-		$rates_cfg = $in_district
-			? ( $shipping['rates']['in_district'] ?? array() )
-			: ( $shipping['rates']['out_district'] ?? array() );
-
-		if ( empty( $rates_cfg ) ) {
-			return $rates;
-		}
-
-		$under_1kg   = isset( $rates_cfg['under_1kg'] ) ? (float) $rates_cfg['under_1kg'] : 0;
-		$per_extra_kg = isset( $rates_cfg['per_extra_kg'] ) ? (float) $rates_cfg['per_extra_kg'] : 0;
-		$label       = isset( $rates_cfg['label'] ) ? $rates_cfg['label'] : __( 'Shipping', 'souq' );
-
-		$weight = 0;
-		foreach ( $package['contents'] as $item ) {
-			$product = $item['data'];
-			if ( $product instanceof \WC_Product ) {
-				$weight += (float) $product->get_weight() * (int) $item['quantity'];
-			}
-		}
-
-		$cost = $under_1kg;
-		if ( $weight > 1 ) {
-			$cost = $under_1kg + ( ceil( $weight - 1 ) * $per_extra_kg );
-		}
-
-		foreach ( $rates as $rate_id => $rate ) {
-			$rate->set_label( $label );
-			$rate->set_cost( $cost );
-		}
-
-		return $rates;
 	}
 }
 

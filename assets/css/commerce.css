@@ -417,10 +417,95 @@
 	background-color: var(--souq-color-accent-deep) !important;
 }
 
+.wp-block-woocommerce-checkout .wc-block-components-radio-control-accordion-option {
+	border: 1px solid var(--souq-color-hairline);
+	border-radius: var(--souq-radius-sm);
+	background: var(--souq-color-ground);
+}
+
+.wp-block-woocommerce-checkout .wc-block-components-radio-control-accordion-option:hover {
+	border-color: var(--souq-color-sand);
+}
+
+.wp-block-woocommerce-checkout .wc-block-components-radio-control-accordion-option--checked-option-highlighted {
+	border-color: var(--souq-color-accent);
+	background: var(--souq-color-accent-soft);
+}
+
+.wp-block-woocommerce-checkout .wc-block-components-radio-control-accordion-option:focus-within {
+	outline: 2px solid var(--souq-color-accent);
+	outline-offset: 2px;
+}
+
+.wp-block-woocommerce-checkout input[type="checkbox"],
+.wp-block-woocommerce-checkout input[type="radio"] {
+	accent-color: var(--souq-color-accent);
+}
+
 .wc-block-components-sidebar .wc-block-components-panel,
 .wp-block-woocommerce-checkout-order-summary-block {
-	background: var(--souq-color-surface);
 	border-radius: var(--souq-radius-md);
+}
+
+.wp-block-woocommerce-checkout-order-summary-block {
+	padding: clamp(1rem, 2vw, 1.5rem);
+	border: 1px solid var(--souq-color-hairline);
+	background: var(--souq-color-ground);
+}
+
+.wp-block-woocommerce-checkout-order-summary-block .wc-block-components-order-summary__button {
+	padding: 0 0 var(--souq-space-sm);
+	border-bottom: 1px solid var(--souq-color-hairline);
+	color: var(--souq-color-ink);
+}
+
+.wp-block-woocommerce-checkout-order-summary-block .wc-block-components-order-summary__button-text {
+	font-family: var(--souq-font-display);
+	font-size: 1.25rem;
+	font-weight: 400;
+}
+
+.wp-block-woocommerce-checkout-order-summary-block .wc-block-components-order-summary-item {
+	padding-block: var(--souq-space-sm);
+	border-bottom: 1px solid var(--souq-color-hairline);
+}
+
+.wp-block-woocommerce-checkout-order-summary-block .wc-block-components-totals-wrapper {
+	padding-block: var(--souq-space-2xs);
+	border-color: var(--souq-color-hairline);
+}
+
+.woocommerce-checkout ul.woocommerce-shipping-methods {
+	margin: 0;
+	padding-inline-start: 0;
+	list-style: none;
+}
+
+.woocommerce-checkout ul.woocommerce-shipping-methods li {
+	list-style: none;
+}
+
+.wp-block-woocommerce-checkout-order-summary-block .wc-block-components-totals-footer-item {
+	margin-top: var(--souq-space-2xs);
+	padding-top: var(--souq-space-sm);
+	border-top: 1px solid var(--souq-color-hairline);
+	font-size: 1rem;
+	font-weight: 600;
+}
+
+.wp-block-woocommerce-checkout .wc-block-checkout__actions_row .wc-block-components-checkout-place-order-button {
+	width: 100%;
+	min-height: 3.25rem;
+}
+
+@media (max-width: 699px) {
+	.wp-block-woocommerce-checkout-order-summary-block {
+		padding: var(--souq-space-sm);
+	}
+}
+
+.wc-block-components-sidebar .wc-block-components-panel {
+	background: var(--souq-color-surface);
 	border: none;
 }
 

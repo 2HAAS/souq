@@ -139,6 +139,7 @@ class Admin {
 							<tr>
 								<th scope="col"><?php esc_html_e( 'Check', 'souq' ); ?></th>
 								<th scope="col"><?php esc_html_e( 'Status', 'souq' ); ?></th>
+								<th scope="col"><?php esc_html_e( 'What to do', 'souq' ); ?></th>
 							</tr>
 						</thead>
 						<tbody>
@@ -149,6 +150,10 @@ class Admin {
 										<span class="souq-status souq-status--<?php echo esc_attr( $check['ok'] ? 'ok' : 'warn' ); ?>">
 											<?php echo esc_html( $check['ok'] ? __( 'OK', 'souq' ) : __( 'Needs attention', 'souq' ) ); ?>
 										</span>
+									</td>
+									<td>
+										<p><?php echo esc_html( $check['message'] ); ?></p>
+										<?php echo $check['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 									</td>
 								</tr>
 							<?php endforeach; ?>
@@ -170,17 +175,17 @@ class Admin {
 							</a>
 						</li>
 						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'woocommerce-settings#tab=checkout' ) ); ?>">
-								<?php esc_html_e( 'WooCommerce Checkout Settings', 'souq' ); ?>
+							<a class="souq-btn" href="<?php echo esc_url( $this->get_checkout_page_edit_url() ); ?>">
+								<?php esc_html_e( 'Edit Checkout Page', 'souq' ); ?>
 							</a>
 						</li>
 						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'woocommerce-settings#tab=shipping' ) ); ?>">
+							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=wc-settings&tab=shipping' ) ); ?>">
 								<?php esc_html_e( 'WooCommerce Shipping Settings', 'souq' ); ?>
 							</a>
 						</li>
 						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'woocommerce-settings#tab=payments' ) ); ?>">
+							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=wc-settings&tab=checkout' ) ); ?>">
 								<?php esc_html_e( 'WooCommerce Payments', 'souq' ); ?>
 							</a>
 						</li>
@@ -206,7 +211,7 @@ class Admin {
 					<tr>
 						<th scope="col"><?php esc_html_e( 'Requirement', 'souq' ); ?></th>
 						<th scope="col"><?php esc_html_e( 'Status', 'souq' ); ?></th>
-						<th scope="col"><?php esc_html_e( 'Action', 'souq' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'What to do', 'souq' ); ?></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -218,7 +223,10 @@ class Admin {
 									<?php echo esc_html( $check['ok'] ? __( 'OK', 'souq' ) : __( 'Needs attention', 'souq' ) ); ?>
 								</span>
 							</td>
-							<td><?php echo $check['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></td>
+							<td>
+								<p><?php echo esc_html( $check['message'] ); ?></p>
+								<?php echo $check['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							</td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -265,36 +273,59 @@ class Admin {
 	/**
 	 * Build the setup status array.
 	 *
-	 * @return array<int, array{label:string, ok:bool, action:string}>
+	 * @return array<int, array{label:string, ok:bool, message:string, action:string}>
 	 */
 	private function get_setup_status() {
 		$checks = array();
 
+		$woocommerce_active = class_exists( '\WooCommerce' );
 		$checks[] = array(
 			'label' => __( 'WooCommerce is active', 'souq' ),
-			'ok'    => class_exists( '\WooCommerce' ),
-			'action' => class_exists( '\WooCommerce' )
+			'ok'    => $woocommerce_active,
+			'message' => $woocommerce_active
+				? __( 'WooCommerce is active; store settings and checkout features are available.', 'souq' )
+				: __( 'Install and activate WooCommerce to enable the store and checkout features.', 'souq' ),
+			'action' => $woocommerce_active
 				? sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'plugins.php' ) ), __( 'View plugins', 'souq' ) )
 				: sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'plugin-install.php?s=woocommerce' ) ), __( 'Install WooCommerce', 'souq' ) ),
 		);
 
+		$parent_theme      = wp_get_theme( get_template() );
+		$parent_theme_name = $parent_theme->get( 'Name' );
+		$souq_active       = 'souq' === strtolower( (string) $parent_theme->get( 'TextDomain' ) )
+			|| 'souq' === strtolower( (string) $parent_theme_name );
 		$checks[] = array(
 			'label' => __( 'Souq theme is active', 'souq' ),
-			'ok'    => get_stylesheet() === 'souq',
+			'ok'    => $souq_active,
+			'message' => $souq_active
+				? __( 'Souq is active. Child themes using Souq as their parent are supported.', 'souq' )
+				: sprintf(
+					/* translators: %s: active parent theme name. */
+					__( 'WordPress reports "%s" as the active parent theme, not Souq. Activate Souq or set it as the parent theme.', 'souq' ),
+					$parent_theme_name ? $parent_theme_name : $parent_theme->get_stylesheet()
+				),
 			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'themes.php' ) ), __( 'Manage themes', 'souq' ) ),
 		);
 
+		$permalinks_flushed = get_option( 'permalink_structure' ) !== '';
 		$checks[] = array(
 			'label' => __( 'Permalinks are flushed', 'souq' ),
-			'ok'    => get_option( 'permalink_structure' ) !== '',
-			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'options-permalink.php' ) ), __( 'Save permalinks', 'souq' ) ),
+			'ok'    => $permalinks_flushed,
+			'message' => $permalinks_flushed
+				? __( 'Pretty permalinks are enabled.', 'souq' )
+				: __( 'Choose a permalink structure and save it to refresh WordPress rewrite rules.', 'souq' ),
+			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'options-permalink.php' ) ), __( 'Open Permalink Settings', 'souq' ) ),
 		);
 
-		$zones = function_exists( '\WC_Shipping_Zones' ) ? \WC_Shipping_Zones::get_zones() : array();
+		$zones = class_exists( '\WC_Shipping_Zones' ) ? \WC_Shipping_Zones::get_zones() : array();
+		$shipping_configured = count( $zones ) > 0;
 		$checks[] = array(
 			'label' => __( 'Shipping zones configured', 'souq' ),
-			'ok'    => count( $zones ) > 0,
-			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'woocommerce-settings#tab=shipping' ) ), __( 'Configure shipping', 'souq' ) ),
+			'ok'    => $shipping_configured,
+			'message' => $shipping_configured
+				? __( 'At least one shipping zone is configured.', 'souq' )
+				: __( 'Add a shipping zone and at least one shipping method if you deliver physical products.', 'souq' ),
+			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=wc-settings&tab=shipping' ) ), __( 'Configure shipping', 'souq' ) ),
 		);
 
 		$gateways = class_exists( '\WC_Payment_Gateways' )
@@ -309,10 +340,96 @@ class Admin {
 		$checks[] = array(
 			'label' => __( 'Payment methods enabled', 'souq' ),
 			'ok'    => count( $enabled_gateways ) > 0,
-			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'woocommerce-settings#tab=payments' ) ), __( 'Configure payments', 'souq' ) ),
+			'message' => count( $enabled_gateways ) > 0
+				? __( 'At least one payment method is enabled.', 'souq' )
+				: __( 'Enable a payment method so customers can pay for their orders.', 'souq' ),
+			'action' => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=wc-settings&tab=checkout' ) ), __( 'Configure payments', 'souq' ) ),
+		);
+
+		$checks[] = array_merge(
+			array( 'label' => __( 'Checkout page setup', 'souq' ) ),
+			$this->get_checkout_page_status()
 		);
 
 		return $checks;
+	}
+
+	/**
+	 * Check the assigned checkout page's layout and native checkout blocks.
+	 *
+	 * @return array{ok:bool,message:string,action:string}
+	 */
+	private function get_checkout_page_status() {
+		$checkout_page_id = function_exists( 'wc_get_page_id' ) ? wc_get_page_id( 'checkout' ) : 0;
+		$checkout_page    = $checkout_page_id > 0 ? get_post( $checkout_page_id ) : null;
+
+		if ( ! $checkout_page ) {
+			return array(
+				'ok'      => false,
+				'message' => __( 'No checkout page is assigned. Assign one in WooCommerce settings before testing the builder.', 'souq' ),
+				'action'  => sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'admin.php?page=wc-settings&tab=advanced' ) ), __( 'Open WooCommerce settings', 'souq' ) ),
+			);
+		}
+
+		$edit_url = $this->get_checkout_page_edit_url();
+		if ( has_block( 'woocommerce/checkout', $checkout_page ) ) {
+			$required_blocks = array(
+				'woocommerce/checkout-shipping-methods-block' => __( 'Shipping Options', 'souq' ),
+				'woocommerce/checkout-payment-block'          => __( 'Payment Options', 'souq' ),
+				'woocommerce/checkout-order-note-block'       => __( 'Order Note', 'souq' ),
+			);
+			$missing_blocks = array();
+
+			foreach ( $required_blocks as $block_name => $block_label ) {
+				if ( ! has_block( $block_name, $checkout_page ) ) {
+					$missing_blocks[] = $block_label;
+				}
+			}
+
+			if ( empty( $missing_blocks ) ) {
+				return array(
+					'ok'      => true,
+					'message' => __( 'The Checkout block includes Shipping Options, Payment Options, and Order Note in its checkout fields area. These are native WooCommerce blocks, not settings controlled by the Souq Checkout Form Builder. Shipping rates must match the customer address and cart, and at least one payment method must be enabled.', 'souq' ),
+					'action'  => sprintf( '<a href="%s">%s</a>', esc_url( $edit_url ), __( 'Edit Checkout Page', 'souq' ) ),
+				);
+			}
+
+			return array(
+				'ok'      => false,
+				'message' => sprintf(
+					/* translators: %s: checkout blocks missing from the page. */
+					__( 'The Checkout block is missing: %s. Add these blocks inside Checkout Fields in the page editor. To use the Souq classic Checkout Form Builder instead, replace the Checkout block with the [woocommerce_checkout] shortcode.', 'souq' ),
+					implode( ', ', $missing_blocks )
+				),
+				'action'  => sprintf( '<a href="%s">%s</a>', esc_url( $edit_url ), __( 'Edit Checkout Page', 'souq' ) ),
+			);
+		}
+
+		if ( has_shortcode( $checkout_page->post_content, 'woocommerce_checkout' ) ) {
+			return array(
+				'ok'      => true,
+				'message' => __( 'This page uses the classic [woocommerce_checkout] shortcode, which is supported by the Souq Checkout Form Builder. If saved changes are not visible, clear the site or page cache and reload checkout.', 'souq' ),
+				'action'  => sprintf( '<a href="%s">%s</a>', esc_url( get_permalink( $checkout_page_id ) ), __( 'View Checkout Page', 'souq' ) ),
+			);
+		}
+
+		return array(
+			'ok'      => false,
+			'message' => __( 'The assigned page does not contain the classic [woocommerce_checkout] shortcode. The builder will not change a custom checkout layout; use the shortcode if you want to use this builder.', 'souq' ),
+			'action'  => sprintf( '<a href="%s">%s</a>', esc_url( $edit_url ), __( 'Edit Checkout Page', 'souq' ) ),
+		);
+	}
+
+	/**
+	 * Get a valid editor URL for the assigned WooCommerce checkout page.
+	 *
+	 * @return string
+	 */
+	private function get_checkout_page_edit_url() {
+		$checkout_page_id = function_exists( 'wc_get_page_id' ) ? wc_get_page_id( 'checkout' ) : 0;
+		$edit_url         = $checkout_page_id > 0 ? get_edit_post_link( $checkout_page_id, 'raw' ) : false;
+
+		return $edit_url ? $edit_url : admin_url( 'admin.php?page=wc-settings&tab=advanced' );
 	}
 
 	/**
@@ -320,6 +437,7 @@ class Admin {
 	 * set labels, placeholders, required/optional state and ordering.
 	 */
 	public function render_checkout_builder() {
+		$checkout_status = $this->get_checkout_page_status();
 		$config = \Souq\Checkout_Customizer::get_config();
 		$fields = isset( $config['fields'] ) && is_array( $config['fields'] )
 			? $config['fields']
@@ -360,12 +478,10 @@ class Admin {
 			? $_POST['souq_checkout']
 			: array();
 
-		$new_config = array(
-				'fields'          => $this->sanitize_checkout_config( $posted_fields ),
-				'deleted_fields'  => $this->sanitize_deleted_checkout_fields( $_POST['souq_checkout_deleted'] ?? array() ),
-				'countries'       => isset( $config['countries'] ) ? $config['countries'] : array(),
-				'default_country' => isset( $config['default_country'] ) ? $config['default_country'] : 'BD',
-				'shipping'        => isset( $config['shipping'] ) ? $config['shipping'] : array(),
+			$new_config = array(
+				'fields'         => $this->sanitize_checkout_config( $posted_fields ),
+				'deleted_fields' => $this->sanitize_deleted_checkout_fields( $_POST['souq_checkout_deleted'] ?? array() ),
+				'countries'      => isset( $config['countries'] ) ? $config['countries'] : array(),
 			);
 			update_option( \Souq\Checkout_Customizer::OPTION_KEY, $new_config );
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Checkout form saved.', 'souq' ) . '</p></div>';
@@ -377,6 +493,10 @@ class Admin {
 		<div class="wrap souq-admin-checkout">
 			<h1><?php esc_html_e( 'Checkout Form Builder', 'souq' ); ?></h1>
 			<p><?php esc_html_e( 'Choose which fields to collect on checkout, mark them required or optional, and set their order. Drag to reorder. Country restrictions are managed under WooCommerce &rarr; Settings &rarr; General.', 'souq' ); ?></p>
+			<div class="notice <?php echo esc_attr( $checkout_status['ok'] ? 'notice-info' : 'notice-warning' ); ?>">
+					<p><?php echo esc_html( $checkout_status['message'] ); ?></p>
+					<p><?php echo $checkout_status['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			</div>
 
 			<form method="post" action="">
 				<?php wp_nonce_field( 'souq_checkout_save', 'souq_checkout_nonce' ); ?>
@@ -951,8 +1071,8 @@ class Admin {
 	 * Sanitize and normalize the posted checkout config before saving.
 	 *
 	 * Enforces the constraints required by Souq's shipping system:
-	 *  * District (billing_state / shipping_state) must always stay enabled — it
-	 *    is mandatory for district-based shipping rates (Dhaka vs outside Dhaka).
+	 *  * State fields remain enabled because WooCommerce shipping zones may use
+	 *    the address region when matching a destination.
 	 *  * Country (billing_country / shipping_country) can only be disabled when
 	 *    shipping is restricted to a single country; otherwise it must remain
 	 *    selectable so WooCommerce can match shipping zones.

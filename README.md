@@ -4,7 +4,7 @@
   <img src="docs/screenshots/homepage.png" alt="Souq WooCommerce theme homepage" width="100%">
 </p>
 
-**Souq** is a modular, re-skinable WooCommerce storefront theme for fashion and apparel. It combines an editorial photography-led layout with practical commerce features including variation swatches, size charts, product galleries, Ajax search, recommendations, and a simplified Bangladesh-focused checkout.
+**Souq** is a modular, re-skinable WooCommerce storefront theme for fashion and apparel. It combines an editorial photography-led layout with practical commerce features including variation swatches, size charts, product galleries, Ajax search, recommendations, and a configurable checkout.
 
 [![Version](https://img.shields.io/badge/version-0.3.0-8b4a38)](https://github.com/2HAAS/souq/releases/tag/v0.3.0)
 [![WordPress](https://img.shields.io/badge/WordPress-6.4%2B-21759b)](https://wordpress.org/)
@@ -22,7 +22,7 @@
 - **Recommended products** - Display related merchandise with duplicate-product protection.
 - **Size charts** - Maintain measurement tables with a tabbed, responsive purchasing panel.
 - **Ajax search** - Fast storefront search with thumbnail results.
-- **Localised checkout** - Bangladeshi district fields, simplified address fields, and Bangladesh defaults.
+- **Configurable checkout** - Customize address fields and country availability; WooCommerce shipping zones control shipping methods and rates.
 - **Easy re-branding** - Configure brand colours, typography, logo, header behaviour, and homepage sections in the Customizer.
 - **Block-ready content** - Includes theme JSON settings and a dedicated Souq product-grid block.
 - **Accessibility** - Semantic templates, keyboard controls, visible focus states, and screen-reader-friendly variation controls.
@@ -66,6 +66,12 @@ Activate **Souq** from **Appearance > Themes**, then activate WooCommerce.
 6. Open a variable product and use the **Souq Variation Images** panel to connect swatches with gallery images.
 7. Configure homepage content and sections from the Souq Customizer controls.
 8. Complete WooCommerce settings for currency, tax, shipping, and payment methods.
+
+### Checkout Form Builder
+
+The builder under **Souq > Checkout Form** customizes the classic WooCommerce checkout. The assigned Checkout page must use the `[woocommerce_checkout]` shortcode. The WooCommerce Checkout block is not affected by the builder; edit the assigned page and replace that block with the shortcode if you want to use Souq's field settings. After saving builder changes, clear any active page or site cache if checkout still shows the previous form.
+
+If you keep the WooCommerce Checkout block, its **Shipping Options**, **Payment Options**, and **Order Note** blocks belong inside **Checkout Fields**. Shipping choices appear only when an enabled shipping rate matches the customer's address and cart. Payment choices require at least one enabled payment method.
 
 ## Development
 
