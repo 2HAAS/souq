@@ -9,13 +9,44 @@
 	 * Wires open/close behavior for a dismissible panel: toggle button,
 	 * close button(s), Escape key, and a focus trap while open.
 	 */
-	function createPanel( { toggle, panel, closeButtons, onOpen, onClose, trapFocus } ) {
+	function createPanel( { toggle, panel, closeButtons, relatedToggles, onOpen, onClose, trapFocus, animate } ) {
 		if ( ! toggle || ! panel ) {
 			return null;
 		}
 
 		let isOpen = false;
 		let lastFocused = null;
+		let closeTimer = null;
+		const panelToggles = [ toggle ].concat( relatedToggles || [] ).filter( Boolean );
+
+		function setExpanded( expanded ) {
+			panelToggles.forEach( function ( panelToggle ) {
+				panelToggle.setAttribute( 'aria-expanded', expanded ? 'true' : 'false' );
+			} );
+		}
+
+		function finishClose() {
+			panel.hidden = true;
+			panel.classList.remove( 'is-visible' );
+			if ( closeTimer ) {
+				window.clearTimeout( closeTimer );
+				closeTimer = null;
+			}
+			if ( lastFocused ) {
+				lastFocused.focus();
+				lastFocused = null;
+			}
+		}
+
+		function onTransitionEnd( event ) {
+			if ( event.target === panel && ! isOpen ) {
+				finishClose();
+			}
+		}
+
+		if ( animate ) {
+			panel.addEventListener( 'transitionend', onTransitionEnd );
+		}
 
 		function getFocusable() {
 			return Array.from(
@@ -29,10 +60,21 @@
 			if ( isOpen ) {
 				return;
 			}
+			if ( closeTimer ) {
+				window.clearTimeout( closeTimer );
+				closeTimer = null;
+			}
 			isOpen = true;
 			lastFocused = document.activeElement;
 			panel.hidden = false;
-			toggle.setAttribute( 'aria-expanded', 'true' );
+			if ( animate && ! window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
+				panel.classList.remove( 'is-visible' );
+				panel.getBoundingClientRect();
+				panel.classList.add( 'is-visible' );
+			} else {
+				panel.classList.add( 'is-visible' );
+			}
+			setExpanded( true );
 			document.addEventListener( 'keydown', onKeydown );
 			if ( onOpen ) {
 				onOpen();
@@ -43,19 +85,21 @@
 			}
 		}
 
-		function close() {
+		function close( immediate ) {
 			if ( ! isOpen ) {
 				return;
 			}
 			isOpen = false;
-			panel.hidden = true;
-			toggle.setAttribute( 'aria-expanded', 'false' );
+			setExpanded( false );
 			document.removeEventListener( 'keydown', onKeydown );
 			if ( onClose ) {
 				onClose();
 			}
-			if ( lastFocused ) {
-				lastFocused.focus();
+			if ( animate && ! immediate && ! window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ) {
+				panel.classList.remove( 'is-visible' );
+				closeTimer = window.setTimeout( finishClose, 240 );
+			} else {
+				finishClose();
 			}
 		}
 
@@ -88,7 +132,9 @@
 
 		( closeButtons || [] ).forEach( function ( btn ) {
 			if ( btn ) {
-				btn.addEventListener( 'click', close );
+				btn.addEventListener( 'click', function () {
+					close();
+				} );
 			}
 		} );
 
@@ -106,6 +152,7 @@
 			panel: drawer,
 			closeButtons: [ drawerClose ],
 			trapFocus: true,
+			animate: true,
 			onOpen: function () {
 				body.style.overflow = 'hidden';
 			},
@@ -118,10 +165,11 @@
 		const searchPanel = document.getElementById( 'souq-search-panel' );
 		const searchClose = document.getElementById( 'souq-search-close' );
 
-		createPanel( {
+		const searchPanelController = createPanel( {
 			toggle: searchToggle,
 			panel: searchPanel,
 			closeButtons: [ searchClose ],
+			relatedToggles: [ document.getElementById( 'souq-drawer-search' ) ],
 			trapFocus: true,
 			onOpen: function () {
 				if ( drawerPanel && drawerPanel.isOpen() ) {
@@ -133,6 +181,14 @@
 				}
 			},
 		} );
+
+		const drawerSearch = document.getElementById( 'souq-drawer-search' );
+		if ( drawerSearch && drawerPanel && searchPanelController ) {
+			drawerSearch.addEventListener( 'click', function () {
+				drawerPanel.close( true );
+				searchPanelController.open();
+			} );
+		}
 
 		// Close the drawer if the viewport grows past the mobile breakpoint
 		// while it's open, so it never gets stuck open on desktop after resize.

@@ -21,6 +21,8 @@ class WooCommerce {
 	/** @see toolbar_start() — whether the row has anything to show at all. */
 	private $show_result_count = true;
 	private $show_sorting      = true;
+	private $checkout_order_note_enabled = null;
+	private $checkout_order_comments     = null;
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -33,6 +35,17 @@ class WooCommerce {
 		if ( ! class_exists( '\WooCommerce' ) ) {
 			return;
 		}
+
+		remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_coupon_form', 10 );
+		remove_action( 'woocommerce_checkout_order_review', 'woocommerce_checkout_payment', 20 );
+		add_action( 'woocommerce_checkout_after_customer_details', array( $this, 'render_checkout_shipping_methods' ), 10 );
+		add_action( 'woocommerce_checkout_after_customer_details', array( $this, 'render_checkout_payment_heading' ), 15 );
+		add_action( 'woocommerce_checkout_after_customer_details', 'woocommerce_checkout_payment', 20 );
+		add_action( 'woocommerce_review_order_after_payment_methods', array( $this, 'render_checkout_order_note' ), 10 );
+		add_action( 'woocommerce_checkout_update_order_review', array( $this, 'capture_checkout_order_note' ), 5, 1 );
+		add_filter( 'woocommerce_checkout_coupon_message', array( $this, 'checkout_coupon_message' ) );
+		add_filter( 'woocommerce_update_order_review_fragments', array( $this, 'refresh_checkout_shipping_methods' ) );
+		add_filter( 'woocommerce_update_order_review_fragments', array( $this, 'refresh_checkout_order_review' ), 20 );
 
 		// Replace WooCommerce's default content wrapper with our own markup
 		// so every WC-rendered page (shop, cart, checkout, account) sits
@@ -260,5 +273,182 @@ class WooCommerce {
 		$defaults['wrap_after']  = '</nav>';
 		$defaults['delimiter']   = ' <span aria-hidden="true">/</span> ';
 		return $defaults;
+	}
+
+	public function checkout_coupon_message( $message ) {
+		return sprintf(
+			'<a href="#" role="button" aria-label="%1$s" aria-controls="woocommerce-checkout-form-coupon" aria-expanded="false" class="showcoupon">%2$s<span class="souq-coupon-chevron" aria-hidden="true"></span></a>',
+			esc_attr__( 'Enter a coupon code', 'souq' ),
+			esc_html__( 'Add coupons', 'souq' )
+		);
+	}
+
+	public function render_checkout_shipping_methods() {
+		if ( ! WC()->cart || ! WC()->cart->needs_shipping() || ! WC()->cart->show_shipping() ) {
+			return;
+		}
+
+		$packages = WC()->shipping()->get_packages();
+		if ( empty( $packages ) ) {
+			return;
+		}
+
+		$multiple_packages = 1 < count( $packages );
+		?>
+		<section class="souq-checkout-shipping-options" aria-labelledby="souq-checkout-shipping-title">
+			<h3 id="souq-checkout-shipping-title"><?php esc_html_e( 'Shipping options', 'souq' ); ?></h3>
+			<?php foreach ( $packages as $index => $package ) : ?>
+				<?php
+				$methods = isset( $package['rates'] ) && is_array( $package['rates'] )
+					? $package['rates']
+					: array();
+				?>
+				<div class="souq-checkout-shipping-package">
+					<?php if ( $multiple_packages && ! empty( $package['package_name'] ) ) : ?>
+						<h4><?php echo esc_html( $package['package_name'] ); ?></h4>
+					<?php endif; ?>
+
+					<?php if ( empty( $methods ) ) : ?>
+						<p class="woocommerce-shipping-no-rates">
+							<?php
+							echo wp_kses_post(
+								apply_filters(
+									'woocommerce_no_shipping_available_html',
+									__( 'There are no shipping options available. Please ensure that your address has been entered correctly, or contact us if you need any help.', 'woocommerce' )
+								)
+							);
+							?>
+						</p>
+					<?php else : ?>
+						<ul class="woocommerce-shipping-methods">
+							<?php
+							$chosen_method = wc_get_chosen_shipping_method_for_package( $index, $package );
+							foreach ( $methods as $method ) :
+								$method_id = sanitize_title( $method->id );
+								$input_id  = sprintf( 'souq_shipping_method_%1$d_%2$s', $index, $method_id );
+								?>
+								<li>
+									<?php if ( 1 < count( $methods ) ) : ?>
+										<input
+											type="radio"
+											name="shipping_method[<?php echo esc_attr( $index ); ?>]"
+											data-index="<?php echo esc_attr( $index ); ?>"
+											id="<?php echo esc_attr( $input_id ); ?>"
+											value="<?php echo esc_attr( $method->id ); ?>"
+											class="shipping_method"
+											<?php checked( $method->id, $chosen_method ); ?>
+										/>
+									<?php else : ?>
+										<input
+											type="hidden"
+											name="shipping_method[<?php echo esc_attr( $index ); ?>]"
+											data-index="<?php echo esc_attr( $index ); ?>"
+											id="<?php echo esc_attr( $input_id ); ?>"
+											value="<?php echo esc_attr( $method->id ); ?>"
+											class="shipping_method"
+										/>
+									<?php endif; ?>
+									<label for="<?php echo esc_attr( $input_id ); ?>">
+										<?php echo wp_kses_post( wc_cart_totals_shipping_method_label( $method ) ); ?>
+									</label>
+									<?php do_action( 'woocommerce_after_shipping_rate', $method, $index ); ?>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					<?php endif; ?>
+				</div>
+			<?php endforeach; ?>
+		</section>
+		<?php
+	}
+
+	public function render_checkout_payment_heading() {
+		if ( WC()->cart && WC()->cart->needs_payment() ) {
+			echo '<h3 class="souq-checkout-payment-title">' . esc_html__( 'Payment options', 'souq' ) . '</h3>';
+		}
+	}
+
+	public function capture_checkout_order_note( $posted_data ) {
+		$posted_fields = array();
+		parse_str( is_string( $posted_data ) ? $posted_data : '', $posted_fields );
+
+		$this->checkout_order_note_enabled = isset( $posted_fields['souq_order_note_enabled'] )
+			&& '1' === wc_clean( $posted_fields['souq_order_note_enabled'] );
+		$this->checkout_order_comments = isset( $posted_fields['order_comments'] ) && is_string( $posted_fields['order_comments'] )
+			? sanitize_textarea_field( $posted_fields['order_comments'] )
+			: '';
+	}
+
+	public function render_checkout_order_note() {
+		global $checkout;
+
+		if ( ! ( $checkout instanceof \WC_Checkout ) ) {
+			$checkout = WC()->checkout();
+		}
+
+		if ( ! ( $checkout instanceof \WC_Checkout ) ) {
+			return;
+		}
+
+		do_action( 'woocommerce_before_order_notes', $checkout );
+
+		if ( apply_filters( 'woocommerce_enable_order_notes_field', 'yes' === get_option( 'woocommerce_enable_order_comments', 'yes' ) ) ) {
+			$order_fields = $checkout->get_checkout_fields( 'order' );
+			if ( isset( $order_fields['order_comments'] ) ) {
+				$order_comments_value = null !== $this->checkout_order_comments
+					? $this->checkout_order_comments
+					: $checkout->get_value( 'order_comments' );
+
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing
+				$note_is_open = null !== $this->checkout_order_note_enabled
+					? $this->checkout_order_note_enabled
+					: ( isset( $_POST['souq_order_note_enabled'] )
+						&& '1' === wc_clean( wp_unslash( $_POST['souq_order_note_enabled'] ) ) );
+				?>
+				<div class="souq-checkout-order-note">
+					<input
+						type="checkbox"
+						id="souq-order-note-toggle"
+						class="souq-checkout-order-note__toggle"
+						name="souq_order_note_enabled"
+						value="1"
+						<?php checked( $note_is_open ); ?>
+					/>
+					<label for="souq-order-note-toggle"><?php esc_html_e( 'Add a note to your order', 'souq' ); ?></label>
+					<div class="souq-checkout-order-note__field">
+						<?php
+						woocommerce_form_field(
+							'order_comments',
+							$order_fields['order_comments'],
+							$order_comments_value
+						);
+						?>
+					</div>
+				</div>
+				<?php
+			}
+		}
+
+		do_action( 'woocommerce_after_order_notes', $checkout );
+	}
+
+	public function refresh_checkout_shipping_methods( $fragments ) {
+		ob_start();
+		$this->render_checkout_shipping_methods();
+		$fragments['.souq-checkout-shipping-options'] = ob_get_clean();
+
+		return $fragments;
+	}
+
+	public function refresh_checkout_order_review( $fragments ) {
+		ob_start();
+		wc_get_template( 'checkout/review-order-items.php' );
+		$fragments['.woocommerce-checkout-review-order-table'] = ob_get_clean();
+
+		ob_start();
+		wc_get_template( 'checkout/review-order-totals.php' );
+		$fragments['.souq-checkout-review-order-totals'] = ob_get_clean();
+
+		return $fragments;
 	}
 }

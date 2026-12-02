@@ -71,6 +71,8 @@ Activate **Souq** from **Appearance > Themes**, then activate WooCommerce.
 
 The builder under **Souq > Checkout Form** customizes the classic WooCommerce checkout. The assigned Checkout page must use the `[woocommerce_checkout]` shortcode. The WooCommerce Checkout block is not affected by the builder; edit the assigned page and replace that block with the shortcode if you want to use Souq's field settings. After saving builder changes, clear any active page or site cache if checkout still shows the previous form.
 
+The classic checkout places address, shipping, payment, and order notes in the left column. On desktop, the coupon form and live order summary share one panel in the right column. On mobile, that panel follows the checkout fields and appears before Terms and Place Order; WooCommerce shipping zones remain responsible for method selection and prices.
+
 If you keep the WooCommerce Checkout block, its **Shipping Options**, **Payment Options**, and **Order Note** blocks belong inside **Checkout Fields**. Shipping choices appear only when an enabled shipping rate matches the customer's address and cart. Payment choices require at least one enabled payment method.
 
 ## Development

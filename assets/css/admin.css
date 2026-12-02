@@ -38,7 +38,7 @@
 	border-bottom: 1px solid var(--souq-color-hairline, #e2d9ca);
 }
 
-.souq-field-section__title:first-of-type {
+.souq-admin-checkout form > .souq-field-section:first-of-type > .souq-field-section__title {
 	margin-top: 0;
 	border: none;
 }

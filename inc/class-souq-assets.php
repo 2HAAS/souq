@@ -107,11 +107,12 @@ class Assets {
 			$this->style( 'souq-product', 'product.css', array( 'souq-components' ) );
 		}
 
+		$main_script = SOUQ_DIR . '/assets/js/main.js';
 		wp_enqueue_script(
 			'souq-main',
 			SOUQ_URI . '/assets/js/main.js',
 			array(),
-			SOUQ_VERSION,
+			file_exists( $main_script ) ? (string) filemtime( $main_script ) : SOUQ_VERSION,
 			array(
 				'strategy'  => 'defer',
 				'in_footer' => true,

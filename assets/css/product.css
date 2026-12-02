@@ -9,7 +9,7 @@
 
 .souq-product__layout {
 	display: grid;
-	grid-template-columns: 1fr;
+	grid-template-columns: minmax(0, 1fr);
 }
 
 @media (min-width: 1000px) {
@@ -27,6 +27,7 @@
 	position: relative;
 	background: var(--souq-color-surface);
 	overflow: hidden;
+	min-width: 0;
 	max-width: 100%;
 }
 
@@ -202,6 +203,7 @@
    -------------------------------------------------------------------------- */
 
 .souq-product__panel {
+	min-width: 0;
 	padding: var(--souq-space-lg) var(--souq-gutter) var(--souq-space-xl);
 }
 
@@ -219,6 +221,7 @@
 }
 
 .souq-product__summary {
+	min-width: 0;
 	max-width: 32rem;
 }
 
@@ -351,6 +354,36 @@
 .souq-product__summary form.cart:not(.variations_form) .single_add_to_cart_button {
 	flex: 1;
 	min-width: 12rem;
+}
+
+@media (max-width: 240px) {
+	.souq-buybox__row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.souq-buybox__row .single_add_to_cart_button {
+		box-sizing: border-box;
+		width: 100%;
+		min-width: 0;
+		padding-inline: var(--souq-space-sm);
+		gap: var(--souq-space-2xs);
+		white-space: nowrap;
+	}
+
+	.souq-product__summary form.cart:not(.variations_form) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.souq-product__summary form.cart:not(.variations_form) .single_add_to_cart_button {
+		box-sizing: border-box;
+		width: 100%;
+		min-width: 0;
+		padding-inline: var(--souq-space-sm);
+		white-space: nowrap;
+	}
+
 }
 
 /* --------------------------------------------------------------------------
@@ -544,6 +577,8 @@
 
 .souq-recommend__name {
 	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
 	font-size: 0.6875rem;
 	text-transform: uppercase;
 	letter-spacing: var(--souq-tracking-label);
@@ -598,5 +633,30 @@
 	.souq-recommend__panel-inner {
 		flex-direction: column;
 		padding-left: 0;
+	}
+}
+
+@media (max-width: 240px) {
+	.souq-sticky-cta__row {
+		gap: var(--souq-space-3xs);
+	}
+
+	.souq-sticky-cta__button {
+		padding-inline: var(--souq-space-sm);
+		white-space: nowrap;
+	}
+
+	.souq-recommend__header {
+		gap: var(--souq-space-3xs);
+	}
+
+	.souq-recommend__thumb {
+		width: 2.5rem;
+		height: 3.125rem;
+	}
+
+	.souq-recommend__chevron {
+		width: 0.75rem;
+		height: 0.75rem;
 	}
 }
