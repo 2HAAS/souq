@@ -158,7 +158,7 @@ class Checkout_Customizer {
 		add_action( 'woocommerce_order_details_after_customer_details', array( $this, 'render_customer_custom_fields' ), 20 );
 		add_filter( 'woocommerce_email_order_meta_fields', array( $this, 'add_custom_fields_to_emails' ), 20, 3 );
 
-		// Country lock: if only one country is enabled, hide the country field.
+		// Restrict country options to the countries configured for the store.
 		add_filter( 'woocommerce_countries_allowed_countries', array( $this, 'allowed_countries' ), 20 );
 		add_filter( 'woocommerce_countries_shipping_countries', array( $this, 'allowed_countries' ), 20 );
 	}
@@ -172,7 +172,7 @@ class Checkout_Customizer {
 		$config = (array) get_option( self::OPTION_KEY, array() );
 		unset( $config['shipping'] );
 
-		return array_merge(
+		$config = array_merge(
 			array(
 				'fields'          => array(),
 				'deleted_fields'  => array(),
@@ -180,6 +180,31 @@ class Checkout_Customizer {
 			),
 			$config
 		);
+
+		$default_state = self::default_fields()['billing']['billing_state'];
+		if ( ! isset( $config['fields'] ) || ! is_array( $config['fields'] ) ) {
+			$config['fields'] = array();
+		}
+
+		// Locked state controls may have been saved without their disabled inputs.
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			$field_id = $group . '_state';
+			if ( ! isset( $config['fields'][ $group ] ) || ! is_array( $config['fields'][ $group ] ) ) {
+				$config['fields'][ $group ] = array();
+			}
+			$stored = isset( $config['fields'][ $group ][ $field_id ] ) && is_array( $config['fields'][ $group ][ $field_id ] )
+				? $config['fields'][ $group ][ $field_id ]
+				: array();
+			$field = array_merge( $default_state, $stored );
+
+			foreach ( array( 'type', 'label', 'placeholder', 'required' ) as $key ) {
+				$field[ $key ] = $default_state[ $key ];
+			}
+
+			$config['fields'][ $group ][ $field_id ] = $field;
+		}
+
+		return $config;
 	}
 
 	/**

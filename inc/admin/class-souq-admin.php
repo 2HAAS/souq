@@ -113,11 +113,12 @@ class Admin {
 			return;
 		}
 
+		$admin_css = SOUQ_DIR . '/assets/css/admin.css';
 		wp_enqueue_style(
 			'souq-admin',
 			SOUQ_URI . '/assets/css/admin.css',
 			array(),
-			SOUQ_VERSION
+			file_exists( $admin_css ) ? (string) filemtime( $admin_css ) : SOUQ_VERSION
 		);
 	}
 
@@ -479,7 +480,7 @@ class Admin {
 			: array();
 
 			$new_config = array(
-				'fields'         => $this->sanitize_checkout_config( $posted_fields ),
+				'fields'         => $this->sanitize_checkout_config( $posted_fields, $fields ),
 				'deleted_fields' => $this->sanitize_deleted_checkout_fields( $_POST['souq_checkout_deleted'] ?? array() ),
 				'countries'      => isset( $config['countries'] ) ? $config['countries'] : array(),
 			);
@@ -1083,7 +1084,7 @@ class Admin {
 	 * @param array $fields Posted fields config.
 	 * @return array
 	 */
-		private function sanitize_checkout_config( $fields ) {
+		private function sanitize_checkout_config( $fields, $existing_fields = array() ) {
 			$clean = array();
 			$single_country = array(
 				'billing'  => 1 === count( \Souq\Checkout_Customizer::get_available_countries( 'billing' ) ),
@@ -1121,6 +1122,30 @@ class Admin {
 						&& ! preg_match( '/^souq_custom_[0-9]+$/', $field_id ) ) {
 						continue;
 					}
+
+					$default_cfg = isset( $default_fields[ $group ][ $field_id ] )
+						? $default_fields[ $group ][ $field_id ]
+						: array();
+					if ( empty( $default_cfg ) && 'shipping' === $group ) {
+						$billing_field_id = preg_replace( '/^shipping_/', 'billing_', $field_id );
+						$default_cfg = isset( $default_fields['billing'][ $billing_field_id ] )
+							? $default_fields['billing'][ $billing_field_id ]
+							: array();
+					}
+					$existing_cfg = isset( $existing_fields[ $group ] ) && is_array( $existing_fields[ $group ] )
+						&& isset( $existing_fields[ $group ][ $field_id ] ) && is_array( $existing_fields[ $group ][ $field_id ] )
+						? $existing_fields[ $group ][ $field_id ]
+						: array();
+					// Disabled controls are absent from POST, so retain existing values and defaults.
+					$cfg = array_merge( $default_cfg, $existing_cfg, $cfg );
+
+					if ( in_array( $field_id, $always_enabled, true ) ) {
+						$state_defaults = $default_fields['billing']['billing_state'];
+						foreach ( array( 'type', 'label', 'placeholder', 'required' ) as $key ) {
+							$cfg[ $key ] = $state_defaults[ $key ];
+						}
+					}
+
 					$enabled = ! empty( $cfg['enabled'] );
 					
 					// Built-in fields are always enabled — the 'enabled' checkbox only
