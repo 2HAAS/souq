@@ -144,14 +144,9 @@ add_action( 'init', 'souq_register_subscriber_post_type' );
 /**
  * Register widget areas.
  *
- * The footer has SOUQ_FOOTER_MAX_COLUMNS generic columns rather than a fixed
- * "menu column" and "widget column" — each is a normal block-widget area, so
- * a merchant can drop a Navigation Menu block (the primary menu again, a
- * second Terms/Returns menu, anything), a Paragraph/Custom HTML block for an
- * introduction, a Social Icons block, or several of those stacked in one
- * column. All four are always registered so widgets already placed in column
- * 3 or 4 are never orphaned if the shop temporarily renders fewer (a column
- * with nothing in it simply doesn't render — see site-footer.php).
+ * The four flexible footer columns sit above the Footer Bottom area. The
+ * Footer Bottom area replaces the default copyright and account links when
+ * it contains widgets.
  */
 const SOUQ_FOOTER_MAX_COLUMNS = 4;
 
@@ -162,7 +157,7 @@ function souq_widgets_init() {
 				/* translators: %d: column number */
 				'name'          => sprintf( __( 'Footer Column %d', 'souq' ), $i ),
 				'id'            => 'souq-footer-column-' . $i,
-				'description'   => __( 'Add a Navigation Menu, Paragraph, or any block. Appears as one column in the footer, alongside any other columns that also have content.', 'souq' ),
+				'description'   => __( 'Add blocks or widgets to display in this footer column.', 'souq' ),
 				'before_widget' => '<div class="souq-footer-widget">',
 				'after_widget'  => '</div>',
 				'before_title'  => '<h2 class="souq-footer__heading">',
@@ -170,6 +165,18 @@ function souq_widgets_init() {
 			)
 		);
 	}
+
+	register_sidebar(
+		array(
+			'name'          => __( 'Footer Bottom', 'souq' ),
+			'id'            => 'souq-footer-bottom',
+			'description'   => __( 'Add blocks or widgets to replace the default copyright and account links in the footer bottom row.', 'souq' ),
+			'before_widget' => '<div class="souq-footer-bottom-widget">',
+			'after_widget'  => '</div>',
+			'before_title'  => '<h2 class="souq-footer-bottom-widget__title">',
+			'after_title'   => '</h2>',
+		)
+	);
 
 	register_sidebar(
 		array(

@@ -324,18 +324,13 @@ class Onboarding {
 			<?php endif; ?>
 
 			<h2><?php esc_html_e( 'Footer', 'souq' ); ?></h2>
+			<p><?php esc_html_e( 'The footer has four widget columns. When they are empty, the assigned Footer Navigation menu is shown. Footer Bottom can replace the default copyright and account links with your own blocks or widgets.', 'souq' ); ?></p>
 			<p>
-				<?php
-				printf(
-					/* translators: %d: number of footer columns */
-					esc_html__( 'The footer has %d generic columns — each is a normal widget area, so you can add a Navigation Menu block (the primary menu again, a separate Terms or Returns menu, as many as you like), a Social Icons block for links to any platform, a Paragraph or Custom HTML block for an introduction, or several of those stacked in one column. A column with nothing in it just does not appear, and the footer reflows to however many columns are actually in use.', 'souq' ),
-					(int) \SOUQ_FOOTER_MAX_COLUMNS
-				);
-				?>
-			</p>
-			<p>
+				<a class="button" href="<?php echo esc_url( admin_url( 'nav-menus.php' ) ); ?>">
+					<?php esc_html_e( 'Edit Footer Navigation', 'souq' ); ?>
+				</a>
 				<a class="button" href="<?php echo esc_url( admin_url( 'widgets.php' ) ); ?>">
-					<?php esc_html_e( 'Edit footer columns', 'souq' ); ?>
+					<?php esc_html_e( 'Edit Footer Widgets', 'souq' ); ?>
 				</a>
 			</p>
 
