@@ -386,6 +386,49 @@
 
 }
 
+/* Simple product buy box — mirror the variation buy box exactly:
+   quantity + primary button in a flex row, then "Buy it now" full-width below.
+   The theme's default rule makes <form.cart> a flex container; override to
+   block so the buy-now button stacks under the row like the variation version. */
+.souq-product__summary form.cart.souq-buybox {
+    display: block;
+}
+
+.souq-product__summary form.cart.souq-buybox .souq-buybox__row {
+    display: flex;
+    align-items: stretch;
+    gap: var(--souq-space-2xs);
+    margin-bottom: var(--souq-space-2xs);
+}
+
+.souq-product__summary form.cart.souq-buybox .souq-buybox__row .single_add_to_cart_button {
+    flex: 1;
+    min-width: 12rem;
+}
+
+.souq-product__summary form.cart.souq-buybox .souq-buybox__now {
+    width: 100%;
+    margin-top: var(--souq-space-2xs);
+}
+
+@media (max-width: 240px) {
+    .souq-product__summary form.cart.souq-buybox {
+        display: block;
+    }
+    .souq-product__summary form.cart.souq-buybox .souq-buybox__row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .souq-product__summary form.cart.souq-buybox .souq-buybox__row .single_add_to_cart_button {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding-inline: var(--souq-space-sm);
+        gap: var(--souq-space-2xs);
+        white-space: nowrap;
+    }
+}
+
 /* --------------------------------------------------------------------------
    Pre-order availability messaging
    -------------------------------------------------------------------------- */
