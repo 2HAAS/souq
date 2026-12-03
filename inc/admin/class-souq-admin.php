@@ -1,6 +1,7 @@
 <?php
 /**
- * Souq admin menu: top-level "Souq" page with Setup and Settings subpages.
+ * Souq admin menu: top-level "Souq" page with Setup, Settings, Checkout, and
+ * Pre-Order subpages.
  *
  * Provides a central place to:
  *  * Verify the store setup (WooCommerce active, theme active, permalinks,
@@ -84,6 +85,15 @@ class Admin {
 			array( $this, 'render_checkout_builder' )
 		);
 
+		add_submenu_page(
+			'souq',
+			__( 'Pre-Order', 'souq' ),
+			__( 'Pre-Order', 'souq' ),
+			'manage_options',
+			'souq-pre-order',
+			array( $this, 'render_pre_order_settings' )
+		);
+
 		// Load page-specific assets.
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 	}
@@ -102,6 +112,91 @@ class Admin {
 			'sanitize_callback' => 'sanitize_text_field',
 			'show_in_rest' => false,
 		) );
+
+		$this->register_pre_order_settings();
+	}
+
+	/**
+	 * Register Souq pre-order settings.
+	 */
+	private function register_pre_order_settings() {
+		$string_options = array(
+			'souq_pre_order_add_to_cart_label'       => array( 'sanitize_callback' => 'sanitize_text_field' ),
+			'souq_pre_order_availability_label' => array( 'sanitize_callback' => array( $this, 'sanitize_pre_order_availability_label' ) ),
+			'souq_pre_order_no_date_label'              => array( 'sanitize_callback' => 'sanitize_textarea_field' ),
+		);
+
+		foreach ( $string_options as $option_name => $args ) {
+			register_setting(
+				'souq_pre_order_settings',
+				$option_name,
+				array(
+					'type'              => 'string',
+					'sanitize_callback' => $args['sanitize_callback'],
+					'show_in_rest'      => false,
+				)
+			);
+		}
+
+		$toggle_options = array(
+			'souq_pre_order_enabled',
+			'souq_pre_order_auto_end',
+			'souq_pre_order_show_regular_price',
+			'souq_pre_order_show_availability_in_shop',
+		);
+
+		foreach ( $toggle_options as $option_name ) {
+			register_setting(
+				'souq_pre_order_settings',
+				$option_name,
+				array(
+					'type'              => 'string',
+					'sanitize_callback' => array( $this, 'sanitize_pre_order_toggle' ),
+					'show_in_rest'      => false,
+				)
+			);
+		}
+	}
+
+	/**
+	 * Restrict Souq toggle settings to supported values.
+	 *
+	 * @param mixed  $value    Submitted value.
+	 * @param string $option   Option name.
+	 * @param mixed  $original Original submitted value.
+	 * @return string
+	 */
+	public function sanitize_pre_order_toggle( $value, $option = '', $original = null ) {
+		unset( $original );
+		$value = is_scalar( $value ) ? (string) $value : '';
+
+		if ( in_array( $value, array( 'yes', 'no' ), true ) ) {
+			return $value;
+		}
+
+		add_settings_error(
+			'souq_pre_order_settings',
+			'invalid_pre_order_toggle',
+			__( 'Choose either Yes or No for each pre-order option.', 'souq' ),
+			'error'
+		);
+
+		return get_option( $option, 'yes' );
+	}
+
+	/**
+	 * Sanitize the availability label while retaining supported placeholders.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return string
+	 */
+	public function sanitize_pre_order_availability_label( $value ) {
+		$value = sanitize_textarea_field( $value );
+		return str_replace(
+			array( '{date}', '{time}' ),
+			array( '{availability_date}', '{availability_time}' ),
+			$value
+		);
 	}
 
 	/**
@@ -109,7 +204,7 @@ class Admin {
 	 */
 	public function enqueue_assets( $hook ) {
 		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->id, array( 'toplevel_page_souq', 'souq_page_souq-setup', 'souq_page_souq-settings', 'souq_page_souq-checkout' ), true ) ) {
+		if ( ! $screen || ! in_array( $screen->id, array( 'toplevel_page_souq', 'souq_page_souq-setup', 'souq_page_souq-settings', 'souq_page_souq-checkout', 'souq_page_souq-pre-order' ), true ) ) {
 			return;
 		}
 
@@ -173,6 +268,11 @@ class Admin {
 						<li>
 							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=souq-checkout' ) ); ?>">
 								<?php esc_html_e( 'Checkout Form Builder', 'souq' ); ?>
+							</a>
+						</li>
+						<li>
+							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=souq-pre-order' ) ); ?>">
+								<?php esc_html_e( 'Pre-Order Settings', 'souq' ); ?>
 							</a>
 						</li>
 						<li>
@@ -262,6 +362,100 @@ class Admin {
 						<th scope="row"><?php esc_html_e( 'Tagline', 'souq' ); ?></th>
 						<td>
 							<input type="text" name="souq_tagline" value="<?php echo esc_attr( get_option( 'souq_tagline', get_bloginfo( 'description' ) ) ); ?>" class="regular-text" />
+						</td>
+					</tr>
+				</table>
+				<?php submit_button(); ?>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render Souq's standalone pre-order settings.
+	 */
+	public function render_pre_order_settings() {
+		?>
+		<div class="wrap souq-admin-settings">
+			<h1><?php esc_html_e( 'Pre-Order Settings', 'souq' ); ?></h1>
+			<p><?php esc_html_e( 'Configure Souq’s built-in pre-order system. Existing product and order data is migrated to Souq storage automatically.', 'souq' ); ?></p>
+
+			<div class="notice notice-success inline">
+				<p><?php esc_html_e( 'Souq’s standalone pre-order engine manages product controls, pricing, order handling, notifications, downloads, and My Account details.', 'souq' ); ?></p>
+			</div>
+
+			<p>
+				<a class="button" href="<?php echo esc_url( admin_url( 'edit.php?post_type=product' ) ); ?>">
+					<?php esc_html_e( 'Manage Products', 'souq' ); ?>
+				</a>
+			</p>
+			<p class="description"><?php esc_html_e( 'Enable pre-orders from Product data > Pre-Order on simple products, or configure each variation in the Variations tab. WooCommerce email notifications are managed under WooCommerce > Settings > Emails.', 'souq' ); ?></p>
+
+			<form method="post" action="options.php">
+				<?php settings_fields( 'souq_pre_order_settings' ); ?>
+
+				<h2><?php esc_html_e( 'General', 'souq' ); ?></h2>
+				<table class="form-table">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Enable pre-orders', 'souq' ); ?></th>
+						<td>
+							<select name="souq_pre_order_enabled" id="souq_pre_order_enabled">
+								<option value="yes" <?php selected( get_option( 'souq_pre_order_enabled', 'yes' ), 'yes' ); ?>><?php esc_html_e( 'Yes', 'souq' ); ?></option>
+								<option value="no" <?php selected( get_option( 'souq_pre_order_enabled', 'yes' ), 'no' ); ?>><?php esc_html_e( 'No', 'souq' ); ?></option>
+							</select>
+							<p class="description"><?php esc_html_e( 'Enable or disable pre-order features on the storefront.', 'souq' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Automatically end pre-order mode', 'souq' ); ?></th>
+						<td>
+							<select name="souq_pre_order_auto_end" id="souq_pre_order_auto_end">
+								<option value="yes" <?php selected( get_option( 'souq_pre_order_auto_end', 'yes' ), 'yes' ); ?>><?php esc_html_e( 'Yes', 'souq' ); ?></option>
+								<option value="no" <?php selected( get_option( 'souq_pre_order_auto_end', 'yes' ), 'no' ); ?>><?php esc_html_e( 'No', 'souq' ); ?></option>
+							</select>
+							<p class="description"><?php esc_html_e( 'When enabled, Souq removes pre-order mode when the product availability date is reached.', 'souq' ); ?></p>
+						</td>
+					</tr>
+				</table>
+
+				<h2><?php esc_html_e( 'Storefront display', 'souq' ); ?></h2>
+				<table class="form-table">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Show regular price', 'souq' ); ?></th>
+						<td>
+							<select name="souq_pre_order_show_regular_price" id="souq_pre_order_show_regular_price">
+								<option value="yes" <?php selected( get_option( 'souq_pre_order_show_regular_price', 'yes' ), 'yes' ); ?>><?php esc_html_e( 'Yes, show it crossed out', 'souq' ); ?></option>
+								<option value="no" <?php selected( get_option( 'souq_pre_order_show_regular_price', 'yes' ), 'no' ); ?>><?php esc_html_e( 'No, hide it', 'souq' ); ?></option>
+							</select>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Pre-order button label', 'souq' ); ?></th>
+						<td>
+							<input class="regular-text" type="text" name="souq_pre_order_add_to_cart_label" id="souq_pre_order_add_to_cart_label" value="<?php echo esc_attr( get_option( 'souq_pre_order_add_to_cart_label', __( 'Pre-order now', 'souq' ) ) ); ?>" />
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Availability date text', 'souq' ); ?></th>
+						<td>
+							<textarea class="large-text" rows="3" name="souq_pre_order_availability_label" id="souq_pre_order_availability_label"><?php echo esc_textarea( get_option( 'souq_pre_order_availability_label', __( 'Available on: {availability_date} at {availability_time}', 'souq' ) ) ); ?></textarea>
+							<p class="description"><?php esc_html_e( 'Use {availability_date} and {availability_time} where the date and time should appear.', 'souq' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Show availability text in the shop', 'souq' ); ?></th>
+						<td>
+							<select name="souq_pre_order_show_availability_in_shop" id="souq_pre_order_show_availability_in_shop">
+								<option value="yes" <?php selected( get_option( 'souq_pre_order_show_availability_in_shop', 'yes' ), 'yes' ); ?>><?php esc_html_e( 'Yes', 'souq' ); ?></option>
+								<option value="no" <?php selected( get_option( 'souq_pre_order_show_availability_in_shop', 'yes' ), 'no' ); ?>><?php esc_html_e( 'No', 'souq' ); ?></option>
+							</select>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'No-date message', 'souq' ); ?></th>
+						<td>
+							<textarea class="large-text" rows="3" name="souq_pre_order_no_date_label" id="souq_pre_order_no_date_label"><?php echo esc_textarea( get_option( 'souq_pre_order_no_date_label', __( 'Pre-order now, ships when ready.', 'souq' ) ) ); ?></textarea>
+							<p class="description"><?php esc_html_e( 'Souq displays this message when a pre-order has no availability date.', 'souq' ); ?></p>
 						</td>
 					</tr>
 				</table>

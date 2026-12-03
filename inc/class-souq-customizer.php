@@ -157,7 +157,6 @@ class Customizer {
 		$this->register_layout( $wp_customize );
 		$this->register_shop( $wp_customize );
 		$this->register_recommendations( $wp_customize );
-		$this->register_pre_order( $wp_customize );
 		// $this->register_social( $wp_customize );
 
 		$section = $wp_customize->get_section( 'title_tagline' );
@@ -761,76 +760,6 @@ class Customizer {
 				'active_callback' => function() use ( $wp_customize ) {
 					return (bool) $wp_customize->get_setting( 'souq_show_recommendations' )->value();
 				},
-			)
-		);
-	}
-
-	/**
-	 * Pre-order label and availability text defaults used across product
-	 * pages when a product is flagged as a pre-order (see class-souq-pre-order.php).
-	 */
-	private function register_pre_order( $wp_customize ) {
-		$wp_customize->add_section(
-			'souq_pre_order',
-			array(
-				'title'    => __( 'Pre-Order', 'souq' ),
-				'panel'    => 'souq_theme_options',
-				'priority' => 50,
-				'description' => __( 'Defaults for products sold as pre-orders. Per-product labels can still be overridden on each product.', 'souq' ),
-			)
-		);
-
-		$wp_customize->add_setting(
-			'souq_pre_order_label',
-			array(
-				'default'           => __( 'Pre-order now', 'souq' ),
-				'sanitize_callback' => 'sanitize_text_field',
-				'transport'         => 'postMessage',
-			)
-		);
-		$wp_customize->add_control(
-			'souq_pre_order_label',
-			array(
-				'label'   => __( 'Pre-order button text', 'souq' ),
-				'section' => 'souq_pre_order',
-				'type'    => 'text',
-				'description' => __( 'Shown on the Add to bag / Buy it now button for pre-order products.', 'souq' ),
-			)
-		);
-
-		$wp_customize->add_setting(
-			'souq_pre_order_availability_label',
-			array(
-				'default'           => __( 'Available on: {date} at {time}', 'souq' ),
-				'sanitize_callback' => 'sanitize_text_field',
-				'transport'         => 'postMessage',
-			)
-		);
-		$wp_customize->add_control(
-			'souq_pre_order_availability_label',
-			array(
-				'label'   => __( 'Availability date label', 'souq' ),
-				'section' => 'souq_pre_order',
-				'type'    => 'text',
-				'description' => __( 'Shown with the release date. Use {date} and {time} placeholders.', 'souq' ),
-			)
-		);
-
-		$wp_customize->add_setting(
-			'souq_pre_order_no_date_label',
-			array(
-				'default'           => __( 'Pre-order now, ships when ready.', 'souq' ),
-				'sanitize_callback' => 'sanitize_text_field',
-				'transport'         => 'postMessage',
-			)
-		);
-		$wp_customize->add_control(
-			'souq_pre_order_no_date_label',
-			array(
-				'label'   => __( 'No-date pre-order label', 'souq' ),
-				'section' => 'souq_pre_order',
-				'type'    => 'text',
-				'description' => __( 'Shown when a pre-order has no release date configured.', 'souq' ),
 			)
 		);
 	}
