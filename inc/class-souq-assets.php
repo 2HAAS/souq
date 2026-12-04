@@ -99,6 +99,24 @@ class Assets {
 			$this->style( 'souq-commerce', 'commerce.css', array( 'souq-woocommerce' ) );
 		}
 
+		if ( is_checkout() ) {
+			// Force shipping rates to recalculate when the shopper changes
+			// country / state (district). WooCommerce's checkout.js should do
+			// this, but custom checkout fields can break its change listener.
+			wp_enqueue_script(
+				'souq-checkout-shipping',
+				SOUQ_URI . '/assets/js/checkout-shipping.js',
+				array( 'jquery' ),
+				file_exists( SOUQ_DIR . '/assets/js/checkout-shipping.js' )
+					? (string) filemtime( SOUQ_DIR . '/assets/js/checkout-shipping.js' )
+					: SOUQ_VERSION,
+				array(
+					'strategy'  => 'defer',
+					'in_footer' => true,
+				)
+			);
+		}
+
 		if ( is_front_page() ) {
 			$this->style( 'souq-homepage', 'homepage.css', array( 'souq-layout' ) );
 		}
