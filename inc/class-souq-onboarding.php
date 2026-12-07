@@ -273,7 +273,7 @@ class Onboarding {
 			__( 'Souq Setup', 'souq' ),
 			__( 'Souq Setup', 'souq' ),
 			'edit_theme_options',
-			'souq-setup',
+			'souq-storefront-setup',
 			array( $this, 'render_admin_page' )
 		);
 	}
@@ -287,7 +287,7 @@ class Onboarding {
 
 			<p><strong><?php esc_html_e( 'What it does:', 'souq' ); ?></strong></p>
 			<ul style="list-style:disc;padding-left:1.5em">
-				<li><?php esc_html_e( 'Creates a “Home” page containing the hero, category tiles, product grid, promise band and newsletter sections, and sets it as your front page.', 'souq' ); ?></li>
+				<li><?php esc_html_e( 'Creates a “Home” page containing the hero, category tiles, product grid, and promise band sections, and sets it as your front page.', 'souq' ); ?></li>
 				<li><?php esc_html_e( 'Creates a primary menu from your product categories if no menu is assigned yet.', 'souq' ); ?></li>
 			</ul>
 			<p><?php esc_html_e( 'Every section stays fully editable afterwards in the block editor.', 'souq' ); ?></p>
@@ -454,7 +454,7 @@ class Onboarding {
 		$result = $this->run();
 		set_transient( self::RESULT_TRANSIENT, $result, DAY_IN_SECONDS );
 
-		wp_safe_redirect( admin_url( 'themes.php?page=souq-setup&souq-setup=done' ) );
+		wp_safe_redirect( admin_url( 'themes.php?page=souq-storefront-setup&souq-setup=done' ) );
 		exit;
 	}
 
@@ -470,7 +470,7 @@ class Onboarding {
 
 		\Souq\Compatibility::set_reclaimed( $requested );
 
-		wp_safe_redirect( admin_url( 'themes.php?page=souq-setup&souq-templates=saved' ) );
+		wp_safe_redirect( admin_url( 'themes.php?page=souq-storefront-setup&souq-templates=saved' ) );
 		exit;
 	}
 
@@ -515,7 +515,7 @@ class Onboarding {
 				<?php esc_html_e( 'Build the storefront homepage from Souq’s sections. Your existing pages and menus won’t be changed.', 'souq' ); ?>
 			</p>
 			<p>
-				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'themes.php?page=souq-setup' ) ); ?>">
+				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'themes.php?page=souq-storefront-setup' ) ); ?>">
 					<?php esc_html_e( 'Set up the storefront', 'souq' ); ?>
 				</a>
 			</p>

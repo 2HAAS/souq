@@ -43,6 +43,11 @@ class Pre_Order {
 	 */
 	const DEFAULT_NO_DATE_LABEL = 'Pre-order now, ships when ready.';
 
+	/**
+	 * WP-Cron hook that ends elapsed date-based pre-orders.
+	 */
+	const EXPIRY_HOOK = 'souq_pre_order_expire';
+
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -77,6 +82,9 @@ class Pre_Order {
 		add_action( 'woocommerce_new_order_item', array( $this, 'add_order_item_meta' ), 10, 3 );
 		add_filter( 'woocommerce_email_classes', array( $this, 'register_email_classes' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_frontend_script' ), 20 );
+		add_action( self::EXPIRY_HOOK, array( $this, 'expire_due_pre_orders' ) );
+		add_action( 'init', array( $this, 'schedule_expiry_job' ) );
+		add_action( 'switch_theme', array( __CLASS__, 'unschedule_expiry_job' ) );
 
 		$notification_hooks = array(
 			'woocommerce_order_status_pending_to_on-hold_notification',
@@ -117,8 +125,10 @@ class Pre_Order {
 			return false;
 		}
 
+		// Read-only: an elapsed pre-order simply stops being one. The stored
+		// flag is cleared later by the scheduled expire_due_pre_orders() job,
+		// never during a shopper's page view.
 		if ( self::should_expire_pre_order( $product ) ) {
-			self::reset_pre_order( $product );
 			return false;
 		}
 
@@ -147,11 +157,6 @@ class Pre_Order {
 			return $global_label;
 		}
 
-		$legacy_label = get_theme_mod( 'souq_pre_order_label', '' );
-		if ( ! empty( $legacy_label ) ) {
-			return $legacy_label;
-		}
-
 		return self::DEFAULT_LABEL;
 	}
 
@@ -177,15 +182,6 @@ class Pre_Order {
 			return $global_label;
 		}
 
-		$legacy_label = get_theme_mod( 'souq_pre_order_availability_label', '' );
-		if ( ! empty( $legacy_label ) ) {
-			return str_replace(
-				array( '{date}', '{time}' ),
-				array( '{availability_date}', '{availability_time}' ),
-				$legacy_label
-			);
-		}
-
 		return self::DEFAULT_AVAILABILITY_LABEL;
 	}
 
@@ -209,11 +205,6 @@ class Pre_Order {
 		$global_label = get_option( 'souq_pre_order_no_date_label', '' );
 		if ( ! empty( $global_label ) ) {
 			return $global_label;
-		}
-
-		$legacy_label = get_theme_mod( 'souq_pre_order_no_date_label', '' );
-		if ( ! empty( $legacy_label ) ) {
-			return $legacy_label;
 		}
 
 		return self::DEFAULT_NO_DATE_LABEL;
@@ -361,6 +352,20 @@ class Pre_Order {
 	public function add_pre_order_price_hash( $price_hash, $product, $for_display ) {
 		$price_hash[] = get_option( 'souq_pre_order_enabled', 'yes' );
 		$price_hash[] = get_option( 'souq_pre_order_show_regular_price', 'yes' );
+
+		// Which variations are pre-orders *right now*. Without this, a cached
+		// price keeps the pre-order price after a variation's date passes (or
+		// misses one that just started) until something else clears the cache.
+		$active = array();
+		if ( $product instanceof \WC_Product_Variable ) {
+			foreach ( $product->get_children() as $variation_id ) {
+				if ( self::is_pre_order( $variation_id ) ) {
+					$active[] = $variation_id;
+				}
+			}
+		}
+		$price_hash[] = implode( ',', $active );
+
 		return $price_hash;
 	}
 
@@ -737,6 +742,9 @@ class Pre_Order {
 	 */
 	public function register_email_classes( $email_classes ) {
 		require_once __DIR__ . '/emails/class-souq-pre-order-emails.php';
+		if ( ! class_exists( 'Souq_Pre_Order_Confirmed_Email' ) ) {
+			return $email_classes;
+		}
 		$email_classes['Souq_Pre_Order_Confirmed_Email'] = new \Souq_Pre_Order_Confirmed_Email();
 		$email_classes['Souq_Pre_Order_New_Email']       = new \Souq_Pre_Order_New_Email();
 		return $email_classes;
@@ -770,6 +778,9 @@ class Pre_Order {
 		}
 		if ( ! $has_confirmed_email || ! $has_new_email ) {
 			require_once __DIR__ . '/emails/class-souq-pre-order-emails.php';
+			if ( ! class_exists( 'Souq_Pre_Order_Confirmed_Email' ) ) {
+				return;
+			}
 			if ( ! $has_confirmed_email ) {
 				new \Souq_Pre_Order_Confirmed_Email();
 			}
@@ -817,31 +828,78 @@ class Pre_Order {
 	}
 
 	/**
-	 * Clear pre-order metadata after its scheduled availability date.
+	 * End pre-order mode on a product whose availability date has passed.
+	 *
+	 * Only the enabled flag is switched off; the merchant's date and price
+	 * settings are kept so the configuration is visible and reusable. Saving
+	 * through CRUD also clears WooCommerce's cached variation prices.
 	 *
 	 * @param WC_Product $product Product object.
 	 */
-	private static function reset_pre_order( $product ) {
-		$meta_keys = array(
-			'_souq_pre_order_enabled',
-			'_souq_pre_order_availability_mode',
-			'_souq_pre_order_release_date',
-			'_souq_pre_order_dynamic_availability_days',
-			'_souq_pre_order_price_mode',
-			'_souq_pre_order_price',
-			'_souq_pre_order_discount_percentage',
-			'_souq_pre_order_discount_fixed',
-			'_souq_pre_order_increase_percentage',
-			'_souq_pre_order_increase_fixed',
-			'_souq_pre_order_label',
-			'_souq_pre_order_availability_label',
-			'_souq_pre_order_no_date_label',
+	private static function end_pre_order( $product ) {
+		$product->update_meta_data( '_souq_pre_order_enabled', 'no' );
+		$product->save();
+
+		if ( $product instanceof \WC_Product_Variation && $product->get_parent_id() ) {
+			wc_delete_product_transients( $product->get_parent_id() );
+		}
+	}
+
+	/**
+	 * Cron callback: end every date-based pre-order whose date has passed.
+	 *
+	 * Runs hourly from WP-Cron so expiry never happens inside a storefront
+	 * request. Processes in batches to stay within request time limits.
+	 */
+	public function expire_due_pre_orders() {
+		if ( 'yes' !== get_option( 'souq_pre_order_auto_end', 'yes' ) ) {
+			return;
+		}
+
+		$ids = get_posts(
+			array(
+				'post_type'      => array( 'product', 'product_variation' ),
+				'post_status'    => array( 'publish', 'private', 'draft', 'pending', 'future' ),
+				'posts_per_page' => 200,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					array(
+						'key'   => '_souq_pre_order_enabled',
+						'value' => 'yes',
+					),
+					array(
+						'key'     => '_souq_pre_order_release_date',
+						'value'   => time(),
+						'compare' => '<',
+						'type'    => 'NUMERIC',
+					),
+				),
+			)
 		);
 
-		foreach ( $meta_keys as $meta_key ) {
-			$product->delete_meta_data( $meta_key );
+		foreach ( $ids as $id ) {
+			$product = wc_get_product( $id );
+			if ( $product instanceof \WC_Product && self::should_expire_pre_order( $product ) ) {
+				self::end_pre_order( $product );
+			}
 		}
-		$product->save();
+	}
+
+	/**
+	 * Ensure the hourly expiry job is scheduled.
+	 */
+	public function schedule_expiry_job() {
+		if ( ! wp_next_scheduled( self::EXPIRY_HOOK ) ) {
+			wp_schedule_event( time() + MINUTE_IN_SECONDS, 'hourly', self::EXPIRY_HOOK );
+		}
+	}
+
+	/**
+	 * Remove the expiry job when the theme is switched away.
+	 */
+	public static function unschedule_expiry_job() {
+		wp_clear_scheduled_hook( self::EXPIRY_HOOK );
 	}
 }
 

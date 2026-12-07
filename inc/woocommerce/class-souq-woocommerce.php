@@ -36,6 +36,9 @@ class WooCommerce {
 			return;
 		}
 
+		// The coupon form is printed once, inside the order summary, by
+		// woocommerce/checkout/review-order.php; drop WooCommerce's default
+		// placement above the checkout form so it doesn't appear twice.
 		remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_coupon_form', 10 );
 		remove_action( 'woocommerce_checkout_order_review', 'woocommerce_checkout_payment', 20 );
 		add_action( 'woocommerce_checkout_after_customer_details', array( $this, 'render_checkout_shipping_methods' ), 10 );
@@ -75,6 +78,10 @@ class WooCommerce {
 		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_output_product_data_tabs', 10 );
 
 		add_action( 'woocommerce_single_product_summary', array( $this, 'render_details_accordion' ), 45 );
+
+		// The price block above the buy box follows the selected variation
+		// (see assets/js/product.js).
+		add_filter( 'woocommerce_available_variation', array( $this, 'add_variation_price_block' ), 30, 3 );
 
 		// The recommendations section beneath the product page — Customizer-
 		// controlled (souq_show_recommendations and siblings, in the
@@ -177,6 +184,66 @@ class WooCommerce {
 
 	public function content_wrapper_end() {
 		echo '</div>';
+	}
+
+	/**
+	 * "Save X" badge for a product that is shown with a struck-through regular
+	 * price. Empty when there is no single, unambiguous saving to quote (not on
+	 * sale, grouped product, or variations priced differently).
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return string
+	 */
+	public static function get_savings_badge( $product ) {
+		if ( ! $product instanceof \WC_Product || ! $product->is_on_sale() || '' === $product->get_price_html() ) {
+			return '';
+		}
+
+		if ( $product->is_type( 'variable' ) ) {
+			$regular = $product->get_variation_regular_price( 'min', true );
+			$current = $product->get_variation_price( 'min', true );
+
+			if ( $regular !== $product->get_variation_regular_price( 'max', true )
+				|| $current !== $product->get_variation_price( 'max', true ) ) {
+				return '';
+			}
+		} else {
+			if ( '' === $product->get_regular_price() || '' === $product->get_price() ) {
+				return '';
+			}
+
+			// Same tax display setting as the two prices beside the badge.
+			$regular = wc_get_price_to_display( $product, array( 'price' => $product->get_regular_price() ) );
+			$current = wc_get_price_to_display( $product );
+		}
+
+		$saving = round( (float) $regular - (float) $current, wc_get_price_decimals() );
+		if ( $saving <= 0 ) {
+			return '';
+		}
+
+		$decimals = floor( $saving ) === $saving ? 0 : wc_get_price_decimals();
+
+		return sprintf(
+			'<span class="souq-save">%s</span>',
+			/* translators: %s: amount saved, formatted as a price. */
+			sprintf( esc_html__( 'Save %s', 'souq' ), wc_price( $saving, array( 'decimals' => $decimals ) ) )
+		);
+	}
+
+	/**
+	 * Gives the variation form the full price block for each variation. Core's
+	 * own `price_html` is empty when all variations cost the same, so it can't
+	 * be reused for this.
+	 *
+	 * @param array                 $data      Variation data.
+	 * @param \WC_Product_Variable  $product   Parent product.
+	 * @param \WC_Product_Variation $variation Variation.
+	 * @return array
+	 */
+	public function add_variation_price_block( $data, $product, $variation ) {
+		$data['souq_price_html'] = $variation->get_price_html() . self::get_savings_badge( $variation );
+		return $data;
 	}
 
 	public function render_details_accordion() {

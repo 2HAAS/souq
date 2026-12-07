@@ -15,6 +15,8 @@
  * @package Souq
  *
  * @var WC_Order $order
+ *
+ * @version 11.2.0
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -33,7 +35,11 @@ defined( 'ABSPATH' ) || exit;
 				<h1 class="souq-order__title"><?php esc_html_e( 'That payment didn’t go through', 'souq' ); ?></h1>
 
 				<p class="woocommerce-notice woocommerce-notice--error woocommerce-thankyou-order-failed souq-order__failed-note">
-					<?php esc_html_e( 'The bank declined the transaction. Nothing has been charged, and your order is saved. You can try paying again below.', 'souq' ); ?>
+					<?php
+					/** This filter is documented in woocommerce/templates/checkout/thankyou.php. */
+					$souq_failed_text = apply_filters( 'woocommerce_thankyou_order_failed_text', __( 'The bank declined the transaction. Nothing has been charged, and your order is saved. You can try paying again below.', 'souq' ), $order );
+					echo wp_kses_post( is_string( $souq_failed_text ) ? $souq_failed_text : '' );
+					?>
 				</p>
 
 				<p class="woocommerce-notice woocommerce-notice--error woocommerce-thankyou-order-failed-actions souq-order__actions">

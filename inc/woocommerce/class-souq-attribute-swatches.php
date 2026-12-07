@@ -236,7 +236,7 @@ class Attribute_Swatches {
 	}
 
 	public function save_field( $term_id ) {
-		if ( ! isset( $_POST['souq_swatch_color'] ) ) {
+		if ( ! isset( $_POST['souq_swatch_color'] ) || ! current_user_can( 'edit_term', $term_id ) ) {
 			return;
 		}
 		$value = sanitize_hex_color( wp_unslash( $_POST['souq_swatch_color'] ) );
@@ -279,6 +279,18 @@ class Attribute_Swatches {
 	 * once at least one of its terms has a swatch color assigned.
 	 */
 	public static function taxonomy_uses_swatches( $taxonomy ) {
+		// Called for every product card and attribute on a page; the answer
+		// cannot change within one request, so compute it once per taxonomy.
+		static $cache = array();
+		if ( isset( $cache[ $taxonomy ] ) ) {
+			return $cache[ $taxonomy ];
+		}
+
+		$cache[ $taxonomy ] = self::compute_taxonomy_uses_swatches( $taxonomy );
+		return $cache[ $taxonomy ];
+	}
+
+	private static function compute_taxonomy_uses_swatches( $taxonomy ) {
 		if ( ! taxonomy_exists( $taxonomy ) ) {
 			return false;
 		}

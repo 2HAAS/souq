@@ -6,7 +6,12 @@
  *  * Add / remove / reorder checkout fields (billing, shipping, account).
  * * Mark each field as required or optional individually.
  * * Change field labels, placeholders and field types (text, email, tel, select, checkbox, textarea).
- * * Restrict the checkout to specific countries (shipping country lock).
+ *
+ * Only Souq's built-in fields and souq_custom_* fields are managed. WooCommerce's
+ * company / address line 2 / shipping phone stay hidden (filterable via
+ * souq_checkout_hidden_core_fields); every other field — account fields and
+ * fields added by plugins — passes through untouched. Country restrictions
+ * are WooCommerce's own Selling/Shipping location settings.
  *
  * All settings are stored as options under the `souq_checkout` key and applied
  * via WooCommerce checkout-field filters and order metadata.
@@ -145,9 +150,10 @@ class Checkout_Customizer {
 			return;
 		}
 
+		// Single-country stores need no special handling here: WooCommerce
+		// renders the only allowed country, loads its states and posts it
+		// even when the field is absent (Settings > General > Selling locations).
 		add_filter( 'woocommerce_checkout_fields', array( $this, 'customize_checkout_fields' ), 99 );
-		add_filter( 'woocommerce_checkout_get_value', array( $this, 'get_single_country_checkout_value' ), 10, 2 );
-		add_filter( 'woocommerce_default_address_fields', array( $this, 'customize_address_fields' ), 99 );
 		add_filter( 'woocommerce_billing_fields', array( $this, 'customize_billing_fields' ), 99 );
 		add_filter( 'woocommerce_shipping_fields', array( $this, 'customize_shipping_fields' ), 99 );
 		add_filter( 'woocommerce_get_country_locale', array( $this, 'customize_country_locale' ), 99 );
@@ -157,10 +163,47 @@ class Checkout_Customizer {
 		add_filter( 'woocommerce_admin_shipping_fields', array( $this, 'add_admin_shipping_custom_fields' ), 20, 3 );
 		add_action( 'woocommerce_order_details_after_customer_details', array( $this, 'render_customer_custom_fields' ), 20 );
 		add_filter( 'woocommerce_email_order_meta_fields', array( $this, 'add_custom_fields_to_emails' ), 20, 3 );
+	}
 
-		// Restrict country options to the countries configured for the store.
-		add_filter( 'woocommerce_countries_allowed_countries', array( $this, 'allowed_countries' ), 20 );
-		add_filter( 'woocommerce_countries_shipping_countries', array( $this, 'allowed_countries' ), 20 );
+	/**
+	 * Fields the builder must never remove: WooCommerce needs country and
+	 * state to match shipping zones and taxes.
+	 *
+	 * @param string $field_id Field ID (prefixed or unprefixed).
+	 * @return bool
+	 */
+	private static function is_protected_field( $field_id ) {
+		return (bool) preg_match( '/(^|_)(country|state)$/', $field_id );
+	}
+
+	/**
+	 * WooCommerce core address fields that the builder does not list and has
+	 * always left off the Souq checkout (company, address line 2, shipping
+	 * phone). Everything else it doesn't manage passes through untouched.
+	 *
+	 * @param string $field_id Field ID (billing_/shipping_ prefixed or bare).
+	 * @param string $group    billing|shipping|account.
+	 * @return bool
+	 */
+	private static function is_hidden_core_field( $field_id, $group ) {
+		if ( ! in_array( $group, array( 'billing', 'shipping' ), true ) ) {
+			return false;
+		}
+		$key    = preg_replace( '/^' . preg_quote( $group, '/' ) . '_/', '', $field_id );
+		$hidden = array( 'company', 'address_2' );
+		if ( 'shipping' === $group ) {
+			$hidden[] = 'phone'; // billing_phone is a managed built-in field.
+		}
+
+		/**
+		 * Filter the WooCommerce core address fields Souq keeps off checkout.
+		 *
+		 * @param string[] $hidden Unprefixed keys, e.g. 'company', 'address_2'.
+		 * @param string   $group  billing|shipping.
+		 */
+		$hidden = (array) apply_filters( 'souq_checkout_hidden_core_fields', $hidden, $group );
+
+		return in_array( $key, $hidden, true );
 	}
 
 	/**
@@ -170,13 +213,14 @@ class Checkout_Customizer {
 	 */
 	public static function get_config() {
 		$config = (array) get_option( self::OPTION_KEY, array() );
-		unset( $config['shipping'] );
+		// 'countries' was a hidden allowed-country restriction with no UI;
+		// country restrictions belong to WooCommerce > Settings > General.
+		unset( $config['shipping'], $config['countries'] );
 
 		$config = array_merge(
 			array(
 				'fields'          => array(),
 				'deleted_fields'  => array(),
-				'countries'       => array(),
 			),
 			$config
 		);
@@ -223,44 +267,6 @@ class Checkout_Customizer {
 		}
 
 		return WC()->countries->get_allowed_countries();
-	}
-
-	/**
-	 * Use the only allowed country before WooCommerce builds the state field.
-	 *
-	 * @param mixed  $value Checkout value.
-	 * @param string $input Checkout field name.
-	 * @return mixed
-	 */
-	public function get_single_country_checkout_value( $value, $input ) {
-		if ( ! preg_match( '/^(billing|shipping)_country$/', $input, $country_match ) ) {
-			return $value;
-		}
-
-		$country = self::get_preselected_country( $country_match[1] );
-		return null !== $country ? $country : $value;
-	}
-
-	/**
-	 * Find a sole shipping country, or the sole country for this address group.
-	 *
-	 * @param string $group Address group.
-	 * @return string|null
-	 */
-	private static function get_preselected_country( $group ) {
-		$countries = self::get_available_countries( $group );
-
-		if ( 'billing' === $group ) {
-			$shipping_countries = self::get_available_countries( 'shipping' );
-			if ( 1 === count( $shipping_countries ) ) {
-				$shipping_country = key( $shipping_countries );
-				if ( isset( $countries[ $shipping_country ] ) ) {
-					return $shipping_country;
-				}
-			}
-		}
-
-		return 1 === count( $countries ) ? key( $countries ) : null;
 	}
 
 	/**
@@ -386,13 +392,25 @@ class Checkout_Customizer {
 			$ordered = array();
 			$orders  = array();
 
-			foreach ( $fields[ $group ] as $field_id => $default_field ) {
+			foreach ( $fields[ $group ] as $field_id => $wc_field ) {
 				$is_builtin = in_array( $field_id, $builtin_by_group[ $group ] ?? array(), true );
-				$field_cfg  = isset( $group_cfg[ $field_id ] ) ? $group_cfg[ $field_id ] : array();
 
-				$field_enabled = isset( $field_cfg['enabled'] ) && (bool) $field_cfg['enabled'];
-				if ( ( $is_builtin || $field_enabled )
-					&& ! $this->is_checkout_field_deleted( $field_id, $group, $config['deleted_fields'] ) ) {
+				// Fields the builder doesn't manage (WooCommerce's company /
+				// address_2 / account_username, or fields added by payment,
+				// VAT or delivery plugins) pass through untouched. Their
+				// visibility stays under WooCommerce's own settings.
+				if ( ! $is_builtin ) {
+					if ( self::is_hidden_core_field( $field_id, $group ) ) {
+						continue;
+					}
+					$ordered[ $field_id ] = array();
+					$orders[ $field_id ]  = isset( $wc_field['priority'] ) ? (int) $wc_field['priority'] : 999;
+					continue;
+				}
+
+				$field_cfg = isset( $group_cfg[ $field_id ] ) && is_array( $group_cfg[ $field_id ] ) ? $group_cfg[ $field_id ] : array();
+				if ( self::is_protected_field( $field_id )
+					|| ! $this->is_checkout_field_deleted( $field_id, $group, $config['deleted_fields'] ) ) {
 					$ordered[ $field_id ] = $field_cfg;
 					$orders[ $field_id ]  = isset( $field_cfg['order'] ) ? (int) $field_cfg['order'] : 999;
 				}
@@ -449,23 +467,19 @@ class Checkout_Customizer {
 				if ( isset( $field_cfg['type'] ) ) {
 					$field['type'] = $this->get_checkout_field_type( $field_id, $field_cfg['type'] );
 				}
-				if ( 'checkbox' === $field['type'] ) {
+				if ( 'checkbox' === ( $field['type'] ?? '' ) ) {
 					$field['unchecked_value'] = '';
 				}
-				if ( isset( $field_cfg['class'] ) && is_array( $field_cfg['class'] ) ) {
-					$field['class'] = $field_cfg['class'];
-				}
+				// CSS classes are deliberately NOT overridden: WooCommerce's
+				// checkout.js keys off them (e.g. `.address-field select`
+				// triggers the shipping-rate refresh when the district changes).
 				$field['priority'] = isset( $field_cfg['order'] )
 					? (int) $field_cfg['order']
 					: ( isset( $field['priority'] ) ? (int) $field['priority'] : 999 );
 
-				// Preselect the only allowed country so WooCommerce can load its states.
-				if ( preg_match( '/^(billing|shipping)_country$/', $field_id, $country_match ) ) {
-					$country = self::get_preselected_country( $country_match[1] );
-					if ( null !== $country ) {
-						$field['default'] = $country;
-					}
-					$field['type'] = 'country';
+				// Country and state keep WooCommerce's own field types.
+				if ( preg_match( '/^(billing|shipping)_(country|state)$/', $field_id, $locale_match ) ) {
+					$field['type'] = $locale_match[2];
 				}
 
 				$new_fields[ $field_id ] = $field;
@@ -726,16 +740,6 @@ class Checkout_Customizer {
 		}
 	}
 
-	/**
-	 * Apply the same customisations to the default address fields array.
-	 *
-	 * @param array $fields
-	 * @return array
-	 */
-	public function customize_address_fields( $fields ) {
-		return $this->customize_group_fields( $fields, 'billing' );
-	}
-
 	public function customize_billing_fields( $fields ) {
 		return $this->customize_group_fields( $fields, 'billing' );
 	}
@@ -775,35 +779,42 @@ class Checkout_Customizer {
 		$ordered = array();
 		$orders  = array();
 
-		foreach ( $fields as $field_id => $default_field ) {
+		$config_ids = array();
+
+		foreach ( $fields as $field_id => $wc_field ) {
 			$config_field_id = 0 === strpos( $field_id, $group . '_' )
 				? $field_id
 				: $group . '_' . $field_id;
 			$is_builtin = in_array( $config_field_id, $builtin_by_group[ $group ] ?? array(), true );
-			$field_cfg  = isset( $fields_conf[ $config_field_id ] ) ? $fields_conf[ $config_field_id ] : array();
 
-			$field_enabled = isset( $field_cfg['enabled'] ) && (bool) $field_cfg['enabled'];
-			if ( ( $is_builtin || $field_enabled )
-				&& ! $this->is_checkout_field_deleted( $config_field_id, $group, $config['deleted_fields'] ) ) {
-				$ordered[ $field_id ] = $field_cfg;
-				$orders[ $field_id ] = isset( $field_cfg['order'] ) ? (int) $field_cfg['order'] : 999;
+			// Unmanaged fields (WooCommerce or plugin-added) pass through.
+			if ( ! $is_builtin ) {
+				if ( self::is_hidden_core_field( $config_field_id, $group ) ) {
+					continue;
+				}
+				$ordered[ $field_id ] = array();
+				$orders[ $field_id ]  = isset( $wc_field['priority'] ) ? (int) $wc_field['priority'] : 999;
+				continue;
+			}
+
+			$field_cfg = isset( $fields_conf[ $config_field_id ] ) && is_array( $fields_conf[ $config_field_id ] ) ? $fields_conf[ $config_field_id ] : array();
+			if ( self::is_protected_field( $config_field_id )
+				|| ! $this->is_checkout_field_deleted( $config_field_id, $group, $config['deleted_fields'] ) ) {
+				$ordered[ $field_id ]    = $field_cfg;
+				$orders[ $field_id ]     = isset( $field_cfg['order'] ) ? (int) $field_cfg['order'] : 999;
+				$config_ids[ $field_id ] = $config_field_id;
 			}
 		}
 
-		asort( $orders );
+		asort( $orders, SORT_NUMERIC );
 		$new_fields = array();
-		foreach ( $orders as $field_id => $dummy ) {
-			if ( ! isset( $ordered[ $field_id ] ) ) {
+		foreach ( array_keys( $orders ) as $field_id ) {
+			if ( ! isset( $ordered[ $field_id ], $fields[ $field_id ] ) ) {
 				continue;
 			}
-			$field_cfg = $ordered[ $field_id ];
-						$field     = isset( $fields[ $field_id ] ) ? $fields[ $field_id ] : array(
-								'type'        => 'text',
-								'label'       => '',
-								'placeholder' => '',
-								'required'    => true,
-								'class'       => array(),
-							);
+			$field_cfg       = $ordered[ $field_id ];
+			$field           = $fields[ $field_id ];
+			$config_field_id = isset( $config_ids[ $field_id ] ) ? $config_ids[ $field_id ] : $field_id;
 
 			if ( isset( $field_cfg['label'] ) && '' !== $field_cfg['label'] ) {
 				$field['label'] = $field_cfg['label'];
@@ -817,48 +828,20 @@ class Checkout_Customizer {
 			if ( isset( $field_cfg['type'] ) ) {
 				$field['type'] = $this->get_checkout_field_type( $config_field_id, $field_cfg['type'] );
 			}
-			if ( isset( $field_cfg['class'] ) && is_array( $field_cfg['class'] ) ) {
-				$field['class'] = $field_cfg['class'];
-			}
 			if ( isset( $field_cfg['order'] ) ) {
 				$field['priority'] = (int) $field_cfg['order'];
 			}
 
-			if ( preg_match( '/^(billing|shipping)_country$/', $field_id, $country_match ) ) {
-				$country_codes = self::get_available_countries( $country_match[1] );
-				if ( 1 === count( $country_codes ) ) {
-					$field['default'] = key( $country_codes );
-					$field['type']    = 'hidden';
-				} else {
-					$field['type'] = 'country';
-				}
+			// Country and state keep WooCommerce's own field types (and its
+			// single-country rendering).
+			if ( preg_match( '/_(country|state)$/', $config_field_id, $locale_match ) ) {
+				$field['type'] = $locale_match[1];
 			}
 
 			$new_fields[ $field_id ] = $field;
 		}
 
 		return $new_fields;
-	}
-
-	/**
-	 * Limit allowed countries to the merchant's configured set.
-	 *
-	 * @param array $countries
-	 * @return array
-	 */
-	public function allowed_countries( $countries ) {
-		$config   = self::get_config();
-		$allowed  = isset( $config['countries'] ) && is_array( $config['countries'] )
-			? $config['countries']
-			: array();
-
-		// Empty allowed list means "no country restriction" — let WooCommerce
-		// use its full allowed set rather than blocking every country.
-		if ( empty( $allowed ) ) {
-			return $countries;
-		}
-
-		return array_intersect_key( $countries, array_flip( $allowed ) );
 	}
 }
 

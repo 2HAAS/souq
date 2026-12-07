@@ -42,6 +42,43 @@ class Admin {
 
 		add_action( 'admin_menu', array( $this, 'add_admin_menu' ), 25 );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
+		add_action( 'admin_post_souq_save_checkout', array( $this, 'save_checkout_builder' ) );
+	}
+
+	/**
+	 * Save the Checkout Form Builder, then redirect back to it.
+	 *
+	 * Runs on admin-post.php rather than while the page renders, so reloading
+	 * the page after a save does not submit the form a second time.
+	 */
+	public function save_checkout_builder() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to edit the checkout form.', 'souq' ), 403 );
+		}
+		check_admin_referer( 'souq_checkout_save', 'souq_checkout_nonce' );
+
+		$config = \Souq\Checkout_Customizer::get_config();
+		$fields = isset( $config['fields'] ) && is_array( $config['fields'] ) ? $config['fields'] : array();
+
+		// wp_unslash: WordPress magic-quotes $_POST, so without it every
+		// save adds backslashes to labels such as "Driver\'s note".
+		$posted_fields = isset( $_POST['souq_checkout'] ) && is_array( $_POST['souq_checkout'] )
+			? wp_unslash( $_POST['souq_checkout'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized field-by-field in sanitize_checkout_config().
+			: array();
+		$posted_deleted = isset( $_POST['souq_checkout_deleted'] )
+			? wp_unslash( (array) $_POST['souq_checkout_deleted'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize_deleted_checkout_fields().
+			: array();
+
+		update_option(
+			\Souq\Checkout_Customizer::OPTION_KEY,
+			array(
+				'fields'         => $this->sanitize_checkout_config( $posted_fields, $fields ),
+				'deleted_fields' => $this->sanitize_deleted_checkout_fields( $posted_deleted ),
+			)
+		);
+
+		wp_safe_redirect( add_query_arg( 'souq-saved', '1', admin_url( 'admin.php?page=souq-checkout' ) ) );
+		exit;
 	}
 
 	/**
@@ -102,17 +139,6 @@ class Admin {
 	 * Register settings used by the Settings page.
 	 */
 	public function register_settings() {
-		register_setting( 'souq_settings', 'souq_site_name', array(
-			'type'         => 'string',
-			'sanitize_callback' => 'sanitize_text_field',
-			'show_in_rest' => false,
-		) );
-		register_setting( 'souq_settings', 'souq_tagline', array(
-			'type'         => 'string',
-			'sanitize_callback' => 'sanitize_text_field',
-			'show_in_rest' => false,
-		) );
-
 		$this->register_pre_order_settings();
 	}
 
@@ -345,28 +371,23 @@ class Admin {
 			<h1><?php esc_html_e( 'Souq Settings', 'souq' ); ?></h1>
 			<p><?php esc_html_e( 'Global theme defaults. Colour, typography and layout are managed in the Theme Customizer.', 'souq' ); ?></p>
 
-			<form method="post" action="options.php">
-				<?php
-				settings_fields( 'souq_settings' );
-				do_settings_sections( 'souq_settings' );
-				?>
-				<table class="form-table">
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Site name', 'souq' ); ?></th>
-						<td>
-							<input type="text" name="souq_site_name" value="<?php echo esc_attr( get_option( 'souq_site_name', get_bloginfo( 'name' ) ) ); ?>" class="regular-text" />
-							<p class="description"><?php esc_html_e( 'Used as a fallback in the wordmark.', 'souq' ); ?></p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Tagline', 'souq' ); ?></th>
-						<td>
-							<input type="text" name="souq_tagline" value="<?php echo esc_attr( get_option( 'souq_tagline', get_bloginfo( 'description' ) ) ); ?>" class="regular-text" />
-						</td>
-					</tr>
-				</table>
-				<?php submit_button(); ?>
-			</form>
+			<ul class="souq-quick-links">
+				<li>
+					<a class="button" href="<?php echo esc_url( admin_url( 'customize.php?autofocus[section]=title_tagline' ) ); ?>">
+						<?php esc_html_e( 'Site title, tagline and logo', 'souq' ); ?>
+					</a>
+				</li>
+				<li>
+					<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>">
+						<?php esc_html_e( 'Colours, fonts, header and shop layout', 'souq' ); ?>
+					</a>
+				</li>
+				<li>
+					<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=souq-pre-order' ) ); ?>">
+						<?php esc_html_e( 'Pre-order settings', 'souq' ); ?>
+					</a>
+				</li>
+			</ul>
 		</div>
 		<?php
 	}
@@ -662,38 +683,23 @@ class Admin {
 			$field_defs['shipping'][ $shipping_field_id ] = $field_definition;
 		}
 
-		$single_country = array(
-			'billing'  => 1 === count( \Souq\Checkout_Customizer::get_available_countries( 'billing' ) ),
-			'shipping' => 1 === count( \Souq\Checkout_Customizer::get_available_countries( 'shipping' ) ),
-		);
 		$deleted_fields = $this->sanitize_deleted_checkout_fields( $deleted_fields );
 
-		if ( isset( $_POST['souq_checkout_save'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['souq_checkout_nonce'] ?? '' ) ), 'souq_checkout_save' ) ) {
-			$posted_fields = isset( $_POST['souq_checkout'] ) && is_array( $_POST['souq_checkout'] )
-			? $_POST['souq_checkout']
-			: array();
-
-			$new_config = array(
-				'fields'         => $this->sanitize_checkout_config( $posted_fields, $fields ),
-				'deleted_fields' => $this->sanitize_deleted_checkout_fields( $_POST['souq_checkout_deleted'] ?? array() ),
-				'countries'      => isset( $config['countries'] ) ? $config['countries'] : array(),
-			);
-			update_option( \Souq\Checkout_Customizer::OPTION_KEY, $new_config );
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Checkout form saved.', 'souq' ) . '</p></div>';
-			$config = $new_config;
-			$fields = $config['fields'];
-			$deleted_fields = $config['deleted_fields'];
-		}
+		$just_saved = isset( $_GET['souq-saved'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display flag only.
 		?>
 		<div class="wrap souq-admin-checkout">
 			<h1><?php esc_html_e( 'Checkout Form Builder', 'souq' ); ?></h1>
+			<?php if ( $just_saved ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Checkout form saved.', 'souq' ); ?></p></div>
+			<?php endif; ?>
 			<p><?php esc_html_e( 'Choose which fields to collect on checkout, mark them required or optional, and set their order. Drag to reorder. Country restrictions are managed under WooCommerce &rarr; Settings &rarr; General.', 'souq' ); ?></p>
 			<div class="notice <?php echo esc_attr( $checkout_status['ok'] ? 'notice-info' : 'notice-warning' ); ?>">
 					<p><?php echo esc_html( $checkout_status['message'] ); ?></p>
 					<p><?php echo $checkout_status['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 			</div>
 
-			<form method="post" action="">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="souq_save_checkout" />
 				<?php wp_nonce_field( 'souq_checkout_save', 'souq_checkout_nonce' ); ?>
 				<?php foreach ( $deleted_fields as $deleted_field_id ) : ?>
 					<input type="hidden" name="souq_checkout_deleted[]" value="<?php echo esc_attr( $deleted_field_id ); ?>" />
@@ -740,8 +746,9 @@ class Admin {
 								$is_builtin = isset( $group_defs[ $field_id ] );
 								$enabled = ! array_key_exists( 'enabled', $cfg ) || ! empty( $cfg['enabled'] ) ? ' checked="checked"' : '';
 								$order   = isset( $cfg['order'] ) ? $cfg['order'] : ( isset( $def['order'] ) ? $def['order'] : 999 );
-								$field_locked = in_array( $field_id, array( 'billing_state', 'shipping_state' ), true )
-									|| ( in_array( $field_id, array( 'billing_country', 'shipping_country' ), true ) && ! $single_country[ $group ] );
+								// Country and district are always kept: WooCommerce needs them
+								// to match shipping zones (it already handles single-country stores).
+								$field_locked = in_array( $field_id, array( 'billing_state', 'shipping_state', 'billing_country', 'shipping_country' ), true );
 									$label   = isset( $cfg['label'] ) ? $cfg['label'] : ( isset( $def['label'] ) ? $def['label'] : $field_id );
 									$ph      = isset( $cfg['placeholder'] ) ? $cfg['placeholder'] : ( isset( $def['placeholder'] ) ? $def['placeholder'] : '' );
 									$type    = isset( $cfg['type'] ) ? $cfg['type'] : ( isset( $def['type'] ) ? $def['type'] : 'text' );
@@ -897,6 +904,29 @@ class Admin {
 
 			<script>
 			( function () {
+				/**
+				 * Escape a value for the HTML template (used in both text and
+				 * attribute positions), so a label like `x" onfocus="…` stays text.
+				 */
+				function escHtml( value ) {
+					return String( null == value ? '' : value )
+						.replace( /&/g, '&amp;' )
+						.replace( /</g, '&lt;' )
+						.replace( />/g, '&gt;' )
+						.replace( /"/g, '&quot;' )
+						.replace( /'/g, '&#39;' );
+				}
+
+				/**
+				 * Fill the field-row template. Function replacements avoid
+				 * String.replace treating "$&" etc. inside a label specially.
+				 */
+				function fillTemplate( template, values ) {
+					return template.replace( /\{\{(field_id|group|label|placeholder|order)\}\}/g, function ( match, key ) {
+						return escHtml( values[ key ] );
+					} );
+				}
+
 				var nextCustom = 1;
 				document.querySelectorAll( '.souq-field-item[data-field-id^="souq_custom_"]' ).forEach( function ( item ) {
 					var match = item.getAttribute( 'data-field-id' ).match( /^souq_custom_(\d+)$/ );
@@ -1166,7 +1196,7 @@ class Admin {
 							// Remove the pill itself.
 							btn.remove();
 							// Re-insert the field into the field list.
-							var section = document.querySelector( '.souq-field-section[data-group=' + group + ']' );
+							var section = document.querySelector( '.souq-field-section[data-group="' + group.replace( /[^a-z_]/gi, '' ) + '"]' );
 							if ( ! section ) {
 								return;
 							}
@@ -1177,12 +1207,13 @@ class Admin {
 							}
 							var orderInput = list.querySelector( 'input[name$="[order]"]:last-of-type' );
 							var order = orderInput ? parseInt( orderInput.value, 10 ) + 10 : 999;
-							var html = template.innerHTML
-								.replace( /\{\{field_id\}\}/g, fieldId )
-								.replace( /\{\{group\}\}/g, group )
-								.replace( /\{\{label\}\}/g, btn.getAttribute( 'data-label' ) || '' )
-								.replace( /\{\{placeholder\}\}/g, btn.getAttribute( 'data-placeholder' ) || '' )
-								.replace( /\{\{order\}\}/g, order );
+							var html = fillTemplate( template.innerHTML, {
+								field_id: fieldId,
+								group: group,
+								label: btn.getAttribute( 'data-label' ) || '',
+								placeholder: btn.getAttribute( 'data-placeholder' ) || '',
+								order: order
+							} );
 							var div = document.createElement( 'div' );
 							div.innerHTML = html;
 							var item = div.firstElementChild;
@@ -1209,12 +1240,13 @@ class Admin {
 						return;
 					}
 					var fieldId = 'souq_custom_' + nextCustom++;
-					var html = template.innerHTML
-						.replace( /\{\{field_id\}\}/g, fieldId )
-						.replace( /\{\{group\}\}/g, group )
-						.replace( /\{\{label\}\}/g, 'New field' )
-						.replace( /\{\{placeholder\}\}/g, '' )
-						.replace( /\{\{order\}\}/g, '999' );
+					var html = fillTemplate( template.innerHTML, {
+						field_id: fieldId,
+						group: group,
+						label: 'New field',
+						placeholder: '',
+						order: '999'
+					} );
 					var div = document.createElement( 'div' );
 					div.innerHTML = html;
 					addBtn.parentNode.insertBefore( div.firstElementChild, addBtn );
@@ -1280,14 +1312,10 @@ class Admin {
 	 */
 		private function sanitize_checkout_config( $fields, $existing_fields = array() ) {
 			$clean = array();
-			$single_country = array(
-				'billing'  => 1 === count( \Souq\Checkout_Customizer::get_available_countries( 'billing' ) ),
-				'shipping' => 1 === count( \Souq\Checkout_Customizer::get_available_countries( 'shipping' ) ),
-			);
-			
-			$always_enabled = array( 'billing_state', 'shipping_state' );
-			$country_only_if_single = array( 'billing_country', 'shipping_country' );
-			
+
+			$always_enabled = array( 'billing_state', 'shipping_state', 'billing_country', 'shipping_country' );
+			$state_fields   = array( 'billing_state', 'shipping_state' );
+
 			$builtin_fields = array();
 			$default_fields = \Souq\Checkout_Customizer::default_fields();
 			foreach ( $default_fields as $group => $group_defs ) {
@@ -1333,7 +1361,7 @@ class Admin {
 					// Disabled controls are absent from POST, so retain existing values and defaults.
 					$cfg = array_merge( $default_cfg, $existing_cfg, $cfg );
 
-					if ( in_array( $field_id, $always_enabled, true ) ) {
+					if ( in_array( $field_id, $state_fields, true ) ) {
 						$state_defaults = $default_fields['billing']['billing_state'];
 						foreach ( array( 'type', 'label', 'placeholder', 'required' ) as $key ) {
 							$cfg[ $key ] = $state_defaults[ $key ];
@@ -1348,16 +1376,11 @@ class Admin {
 						$enabled = true;
 					}
 					
-					// District is mandatory for shipping — never allow disabling it.
+					// Country and district are mandatory for shipping-zone matching.
 					if ( in_array( $field_id, $always_enabled, true ) ) {
 						$enabled = true;
 					}
-					
-					// Country may only be hidden when shipping is locked to one country.
-					if ( in_array( $field_id, $country_only_if_single, true ) && ! $single_country[ $group ] ) {
-						$enabled = true;
-					}
-					
+
 					$type = sanitize_key( $cfg['type'] ?? 'text' );
 					if ( 0 === strpos( $field_id, 'souq_custom_' ) ) {
 						$allowed_types = array( 'text', 'email', 'tel', 'textarea', 'checkbox' );

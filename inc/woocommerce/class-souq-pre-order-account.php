@@ -39,6 +39,7 @@ class Pre_Order_Account {
 		add_filter( 'woocommerce_order_data_store_cpt_get_orders_query', array( $this, 'add_legacy_order_meta_query' ), 10, 2 );
 		add_filter( 'woocommerce_get_item_downloads', array( $this, 'hide_unreleased_order_downloads' ), 10, 2 );
 		add_filter( 'woocommerce_customer_get_downloadable_products', array( $this, 'hide_unreleased_downloads' ) );
+		add_filter( 'woocommerce_download_product_filepath', array( $this, 'block_unreleased_download' ), 10, 4 );
 	}
 
 	/**
@@ -59,15 +60,15 @@ class Pre_Order_Account {
 	 * @param int $customer_id Customer ID.
 	 * @return WC_Order[]
 	 */
-	private function get_customer_orders( $customer_id ) {
+	private function get_customer_orders( $customer_id, $limit = -1 ) {
 		$statuses = array_keys( wc_get_order_statuses() );
 		$statuses = array_values( array_diff( $statuses, array( 'wc-refunded', 'wc-failed' ) ) );
 
 		$args = array(
 			'status'      => $statuses,
 			'customer_id' => absint( $customer_id ),
-			'return'      => 'objects',
-			'limit'       => -1,
+			'return'      => 1 === (int) $limit ? 'ids' : 'objects',
+			'limit'       => (int) $limit,
 			'orderby'     => 'date',
 			'order'       => 'DESC',
 		);
@@ -110,7 +111,9 @@ class Pre_Order_Account {
 	 * @return array
 	 */
 	public function add_account_menu_item( $items ) {
-		if ( ! is_user_logged_in() || empty( $this->get_customer_orders( get_current_user_id() ) ) ) {
+		// Existence check only: one matching order is enough to show the menu
+		// item, so don't load every order on every My Account page view.
+		if ( ! is_user_logged_in() || empty( $this->get_customer_orders( get_current_user_id(), 1 ) ) ) {
 			return $items;
 		}
 
@@ -302,7 +305,53 @@ class Pre_Order_Account {
 	 * @return bool
 	 */
 	private function is_unreleased( $item ) {
+		if ( 'yes' !== $item->get_meta( '_souq_pre_order_item' ) ) {
+			return false;
+		}
+
 		$timestamp = (int) $item->get_meta( '_souq_pre_order_item_release_date' );
-		return 'yes' === $item->get_meta( '_souq_pre_order_item' ) && $timestamp > time();
+		if ( $timestamp ) {
+			return $timestamp > time();
+		}
+
+		// No release date: the item stays unreleased until the merchant ends
+		// pre-order mode on the product.
+		return $item instanceof \WC_Order_Item_Product && Pre_Order::is_pre_order( $item->get_product() );
+	}
+
+	/**
+	 * Refuse the actual file request for an unreleased pre-order.
+	 *
+	 * Hiding the links (above) is only cosmetic: WooCommerce still grants
+	 * download permissions on payment, and a link that was emailed or guessed
+	 * would otherwise keep working. This runs inside WooCommerce's download
+	 * handler, after it has validated the link, right before the file is sent.
+	 *
+	 * @param string                $file_path     File path.
+	 * @param string                $email_address Customer email.
+	 * @param \WC_Order|false       $order         Order, if any.
+	 * @param \WC_Product           $product       Downloaded product.
+	 * @return string
+	 */
+	public function block_unreleased_download( $file_path, $email_address, $order, $product ) {
+		unset( $email_address );
+
+		if ( ! $order instanceof \WC_Order || ! $product instanceof \WC_Product
+			|| 'yes' !== $order->get_meta( '_souq_order_has_pre_order' ) ) {
+			return $file_path;
+		}
+
+		foreach ( $order->get_items( 'line_item' ) as $item ) {
+			$item_product_id = $item->get_variation_id() ? $item->get_variation_id() : $item->get_product_id();
+			if ( (int) $item_product_id === (int) $product->get_id() && $this->is_unreleased( $item ) ) {
+				wp_die(
+					esc_html__( 'This download is not available yet. It will unlock when the pre-order is released.', 'souq' ),
+					esc_html__( 'Download unavailable', 'souq' ),
+					array( 'response' => 403, 'back_link' => true )
+				);
+			}
+		}
+
+		return $file_path;
 	}
 }

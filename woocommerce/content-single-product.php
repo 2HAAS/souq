@@ -13,6 +13,8 @@
  * render ourselves are unhooked in class-souq-woocommerce.php.
  *
  * @package Souq
+ *
+ * @version 3.6.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

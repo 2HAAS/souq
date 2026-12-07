@@ -8,6 +8,8 @@
  * the catalogue and the main categories rather than just reporting emptiness.
  *
  * @package Souq
+ *
+ * @version 7.0.1
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -32,7 +34,7 @@ $categories = get_terms(
 	</p>
 
 	<p class="souq-empty__actions">
-		<a class="souq-btn souq-btn--primary" href="<?php echo esc_url( wc_get_page_permalink( 'shop' ) ); ?>">
+		<a class="souq-btn souq-btn--primary" href="<?php echo esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ); ?>">
 			<?php esc_html_e( 'Browse the collection', 'souq' ); ?>
 		</a>
 	</p>

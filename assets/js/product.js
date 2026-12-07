@@ -116,6 +116,31 @@
 	}
 
 	/* ---------------------------------------------------------------------
+	   Price block: show the selected variation's price and saving in the one
+	   place under the title, rather than a second price above the button.
+	   --------------------------------------------------------------------- */
+
+	function initPriceSync() {
+		var form = document.querySelector( '.souq-product__summary .variations_form' );
+		var block = document.querySelector( '[data-souq-price]' );
+		if ( ! form || ! block ) {
+			return;
+		}
+
+		var initial = block.innerHTML;
+		form.classList.add( 'souq-price-synced' );
+
+		// jQuery events: WooCommerce triggers these through jQuery only.
+		$( form )
+			.on( 'show_variation', function ( event, variation ) {
+				block.innerHTML = variation.souq_price_html || initial;
+			} )
+			.on( 'hide_variation reset_data', function () {
+				block.innerHTML = initial;
+			} );
+	}
+
+	/* ---------------------------------------------------------------------
 	   Information accordion
 	   --------------------------------------------------------------------- */
 
@@ -282,6 +307,7 @@
 
 		document.addEventListener( 'DOMContentLoaded', function () {
 			initVariationPicker();
+			initPriceSync();
 			initAccordions();
 			initRecommendations();
 			initStickyCta();

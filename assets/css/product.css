@@ -225,30 +225,88 @@
 	max-width: 32rem;
 }
 
+/* Title and price are the two facts a shopper checks first, so they are set
+   bold in the UI sans: an exception to the light display serif used elsewhere. */
 .souq-product__summary .product_title {
-	font-family: var(--souq-font-display);
-	font-size: clamp(1.75rem, 2.4vw, 2.25rem);
-	font-weight: 300;
-	line-height: 1.15;
-	margin: 0 0 var(--souq-space-2xs);
+	font-family: var(--souq-font-body);
+	font-size: 1.75rem;
+	font-weight: 700;
+	line-height: 1.25;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+	margin: 0 0 var(--souq-space-xs);
 }
 
-.souq-product__summary .price {
-	display: block;
-	margin-bottom: var(--souq-space-md);
-	font-size: 0.9375rem;
+.souq-product__summary p.price {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--souq-space-2xs) var(--souq-space-xs);
+	margin: 0 0 var(--souq-space-md);
+	font-size: 2.25rem;
+	font-weight: 700;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
 	color: var(--souq-color-ink);
 }
 
-.souq-product__summary .price del {
-	color: var(--souq-color-muted);
-	margin-left: 0.35rem;
-	font-size: 0.875rem;
+/* Selling price leads, regular price follows. Visual order only: screen
+   readers still get WooCommerce's labelled "original / current" text. */
+.souq-product__summary p.price ins {
+	order: -1;
+	text-decoration: none;
+	color: var(--souq-color-ink);
 }
 
-.souq-product__summary .price ins {
+.souq-product__summary p.price del {
+	position: relative;
+	margin: 0;
+	font-size: 1.25rem;
+	font-weight: 500;
 	text-decoration: none;
-	color: var(--souq-color-accent);
+	color: color-mix(in oklab, var(--souq-color-ink) 65%, var(--souq-color-ground));
+}
+
+.souq-product__summary p.price del::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: -0.15em;
+	right: -0.15em;
+	border-top: 2px solid var(--souq-color-accent);
+	transform: rotate(-8deg);
+}
+
+.souq-product__summary p.price .woocommerce-price-suffix {
+	font-size: 0.8125rem;
+	font-weight: 400;
+}
+
+.souq-save {
+	padding: 0.2rem 0.6rem;
+	border: 1px solid var(--souq-color-accent-soft-deep);
+	border-radius: var(--souq-radius-md);
+	background: var(--souq-color-accent-soft);
+	color: var(--souq-color-accent-deep);
+	font-size: 0.875rem;
+	font-weight: 700;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+	.souq-product__summary .product_title {
+		font-size: 2rem;
+	}
+
+	.souq-product__summary p.price {
+		font-size: 2.5rem;
+	}
+}
+
+/* The block above already shows the selected variation's price. */
+.souq-price-synced .woocommerce-variation-price {
+	display: none;
 }
 
 /* --------------------------------------------------------------------------

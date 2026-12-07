@@ -16,6 +16,8 @@
  * so third-party extensions keep working (PRODUCT.md principle 4).
  *
  * @package Souq
+ *
+ * @version 9.4.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -93,6 +95,8 @@ $has_multi = count( $images ) > 1;
 			<span class="souq-card__counter" data-souq-card-counter aria-hidden="true">1/<?php echo count( $images ); ?></span>
 		<?php endif; ?>
 
+		<?php do_action( 'woocommerce_before_shop_loop_item_title' ); ?>
+
 		<?php if ( $product->is_on_sale() ) : ?>
 			<span class="souq-badge souq-badge--sale souq-card__badge"><?php esc_html_e( 'Sale', 'souq' ); ?></span>
 		<?php elseif ( ! $product->is_in_stock() ) : ?>
@@ -104,6 +108,8 @@ $has_multi = count( $images ) > 1;
 		<<?php echo esc_html( $heading ); ?> class="souq-card__title">
 			<a href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( $product->get_name() ); ?></a>
 		</<?php echo esc_html( $heading ); ?>>
+
+		<?php do_action( 'woocommerce_shop_loop_item_title' ); ?>
 
 		<div class="souq-card__meta">
 			<span class="souq-price"><?php echo wp_kses_post( $product->get_price_html() ); ?></span>
@@ -123,6 +129,8 @@ $has_multi = count( $images ) > 1;
 				</span>
 			<?php endif; ?>
 		</div>
+
+		<?php do_action( 'woocommerce_after_shop_loop_item_title' ); ?>
 	</div>
 
 	<?php do_action( 'woocommerce_after_shop_loop_item' ); ?>

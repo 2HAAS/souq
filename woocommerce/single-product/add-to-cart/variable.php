@@ -13,6 +13,8 @@
  * change event (PRODUCT.md principle 4).
  *
  * @package Souq
+ *
+ * @version 11.1.0
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

@@ -102,46 +102,6 @@ function souq_check_woocommerce_dependency() {
 add_action( 'admin_init', 'souq_check_woocommerce_dependency' );
 
 /**
- * Enforce the only available country when checkout is restricted to one.
- */
-function souq_force_default_country( $data ) {
-	foreach ( array( 'billing', 'shipping' ) as $group ) {
-		$countries = \Souq\Checkout_Customizer::get_available_countries( $group );
-		if ( 1 === count( $countries ) ) {
-			$data[ $group . '_country' ] = key( $countries );
-		}
-	}
-
-	return $data;
-}
-add_filter( 'woocommerce_checkout_posted_data', 'souq_force_default_country' );
-
-/**
- * Newsletter subscribers: private CPT so merchants can view/export signups
- * from the homepage newsletter pattern's REST endpoint (class-souq-block-patterns.php)
- * without standing up a mailing-list service dependency in the foundation pass.
- */
-function souq_register_subscriber_post_type() {
-	register_post_type(
-		'souq_subscriber',
-		array(
-			'label'           => __( 'Newsletter Subscribers', 'souq' ),
-			'labels'          => array(
-				'name'          => __( 'Newsletter Subscribers', 'souq' ),
-				'singular_name' => __( 'Subscriber', 'souq' ),
-			),
-			'public'          => false,
-			'show_ui'         => true,
-			'show_in_menu'    => 'edit.php?post_type=product',
-			'supports'        => array( 'title' ),
-			'capability_type' => 'page',
-			'map_meta_cap'    => true,
-		)
-	);
-}
-add_action( 'init', 'souq_register_subscriber_post_type' );
-
-/**
  * Register widget areas.
  *
  * The four flexible footer columns sit above the Footer Bottom area. The

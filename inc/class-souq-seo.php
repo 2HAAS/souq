@@ -44,6 +44,10 @@ class SEO {
 		if ( is_singular() ) {
 			global $post;
 			if ( $post instanceof \WP_Post ) {
+				// Never derive public meta from content the visitor can't read.
+				if ( post_password_required( $post ) ) {
+					return get_bloginfo( 'description' );
+				}
 				if ( $post->post_excerpt ) {
 					return wp_strip_all_tags( $post->post_excerpt );
 				}
@@ -72,6 +76,10 @@ class SEO {
 	}
 
 	private function get_image() {
+		if ( is_singular() && post_password_required() ) {
+			return '';
+		}
+
 		if ( is_singular( 'product' ) ) {
 			global $post;
 			$product = wc_get_product( $post->ID );
@@ -130,7 +138,7 @@ class SEO {
 		<meta name="twitter:card" content="<?php echo esc_attr( $image ? 'summary_large_image' : 'summary' ); ?>">
 		<meta name="twitter:title" content="<?php echo esc_attr( $title ); ?>">
 		<meta name="twitter:description" content="<?php echo esc_attr( $description ); ?>">
-		<?php if ( is_singular( 'product' ) ) : ?>
+		<?php if ( is_singular( 'product' ) && ! post_password_required() ) : ?>
 			<?php
 			global $post;
 			$product = wc_get_product( $post->ID );

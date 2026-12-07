@@ -219,3 +219,10 @@
 	text-decoration: none;
 	color: var(--souq-color-accent);
 }
+
+/* Pre-order availability line printed by woocommerce_shop_loop_item_title */
+.souq-card .souq-pre-order__availability {
+	margin: 0.25rem 0 0;
+	font-size: 0.6875rem;
+	color: var(--souq-color-muted);
+}

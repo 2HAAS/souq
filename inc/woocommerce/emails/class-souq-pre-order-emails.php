@@ -5,8 +5,15 @@
  * @package Souq
  */
 
-if ( ! defined( 'ABSPATH' ) || ! class_exists( 'WC_Email' ) ) {
+if ( ! defined( 'ABSPATH' ) ) {
 	exit;
+}
+
+// Never exit() here: that would end the whole request (a blank page) if this
+// file is included before WooCommerce's mailer is loaded. Callers check that
+// the classes exist afterwards.
+if ( ! class_exists( 'WC_Email' ) ) {
+	return;
 }
 
 /**
