@@ -2,19 +2,26 @@
 /**
  * Souq Checkout Customizer.
  *
- * Gives merchants full control over the checkout form without touching code:
- *  * Add / remove / reorder checkout fields (billing, shipping, account).
- * * Mark each field as required or optional individually.
- * * Change field labels, placeholders and field types (text, email, tel, select, checkbox, textarea).
+ * Applies the Checkout Form Builder (Souq > Checkout Form) to WooCommerce's
+ * billing and shipping fields:
+ *  * WooCommerce's own address fields (name, company, country, district,
+ *    address lines, city, postcode, phone, email) can be relabelled, made
+ *    required or optional, reordered, and removed. A removed one is kept in
+ *    `deleted_fields` and shown in the builder as a pill to add it back.
+ *    Country and district can never be removed: shipping zones need them.
+ *  * Merchants can add their own fields per group (souq_custom_N); deleting
+ *    one simply drops it.
+ *  * Fields added by WooCommerce extensions pass through untouched.
  *
- * Only Souq's built-in fields and souq_custom_* fields are managed. WooCommerce's
- * company / address line 2 / shipping phone stay hidden (filterable via
- * souq_checkout_hidden_core_fields); every other field — account fields and
- * fields added by plugins — passes through untouched. Country restrictions
- * are WooCommerce's own Selling/Shipping location settings.
+ * The builder is authoritative for its fields: a field it shows is rendered
+ * even if WooCommerce would not add it by default (shipping email, or
+ * company / address line 2 hidden in WooCommerce's Customizer settings).
  *
- * All settings are stored as options under the `souq_checkout` key and applied
- * via WooCommerce checkout-field filters and order metadata.
+ * Stored in the `souq_checkout` option:
+ *   fields[billing|shipping][field_id] = label, placeholder, type, required, order (+ enabled for custom fields)
+ *   deleted_fields                      = removed built-in field IDs
+ *   billing_same_as_shipping            = billing fields copy the shipping setup
+ *   version                             = schema version
  *
  * @package Souq
  */
@@ -35,107 +42,103 @@ class Checkout_Customizer {
 	const OPTION_KEY = 'souq_checkout';
 
 	/**
-	 * Default field definitions. Mirrors WooCommerce's default checkout fields
-	 * so merchants can toggle, reorder and re-label them.
+	 * Schema version. Version 2 made company / address line 2 builder-managed
+	 * (they were always hidden before, so they start removed).
+	 */
+	const CONFIG_VERSION = 2;
+
+	/** Config flag: billing fields are kept the same as the shipping fields. */
+	const SAME_AS_SHIPPING = 'billing_same_as_shipping';
+
+	/** Field types a merchant may choose for a built-in text field. */
+	const BUILTIN_TYPES = array( 'text', 'email', 'tel', 'textarea', 'checkbox' );
+
+	/** Field types a merchant may choose for a custom field. */
+	const CUSTOM_TYPES = array( 'text', 'email', 'tel', 'textarea', 'checkbox' );
+
+	/**
+	 * Built-in address fields managed by the builder, keyed by group.
+	 *
+	 * @return array{billing: array, shipping: array}
+	 */
+	public static function default_fields() {
+		$fields = array();
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			foreach ( self::address_definitions() as $suffix => $definition ) {
+				$fields[ $group ][ $group . '_' . $suffix ] = $definition;
+			}
+		}
+		return $fields;
+	}
+
+	/**
+	 * Built-in address field definitions without a group prefix.
 	 *
 	 * @return array
 	 */
-	public static function default_fields() {
+	private static function address_definitions() {
 		return array(
-			'billing' => array(
-				'billing_first_name'  => array(
-					'type'        => 'text',
-					'label'       => __( 'First name', 'souq' ),
-					'placeholder' => __( 'First name', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 10,
-				),
-				'billing_last_name'   => array(
-					'type'        => 'text',
-					'label'       => __( 'Last name', 'souq' ),
-					'placeholder' => __( 'Last name', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 20,
-				),
-				'billing_country'     => array(
-					'type'        => 'country',
-					'label'       => __( 'Country / Region', 'souq' ),
-					'placeholder' => '',
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 30,
-				),
-				'billing_state'       => array(
-					'type'        => 'state',
-					'label'       => __( 'District', 'souq' ),
-					'placeholder' => __( 'Select a district', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 40,
-				),
-				'billing_address_1'   => array(
-					'type'        => 'textarea',
-					'label'       => __( 'Address', 'souq' ),
-					'placeholder' => __( 'Enter your address', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 50,
-				),
-				'billing_city'        => array(
-					'type'        => 'text',
-					'label'       => __( 'City', 'souq' ),
-					'placeholder' => __( 'City', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 60,
-				),
-				'billing_postcode'    => array(
-					'type'        => 'text',
-					'label'       => __( 'Postal code', 'souq' ),
-					'placeholder' => __( 'Postal code', 'souq' ),
-					'required'    => false,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 70,
-				),
-				'billing_phone'       => array(
-					'type'        => 'tel',
-					'label'       => __( 'Phone', 'souq' ),
-					'placeholder' => __( 'Your phone number', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 80,
-				),
-				'billing_email'       => array(
-					'type'        => 'email',
-					'label'       => __( 'Email', 'souq' ),
-					'placeholder' => __( 'your-email@gmail.com', 'souq' ),
-					'required'    => true,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 90,
-				),
-			),
-			'shipping' => array(),
-			'account'  => array(
-				'account_password'    => array(
-					'type'        => 'password',
-					'label'       => __( 'Account password', 'souq' ),
-					'placeholder' => __( 'Create a password', 'souq' ),
-					'required'    => false,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 10,
-				),
-				'account_password_confirm' => array(
-					'type'        => 'password',
-					'label'       => __( 'Confirm password', 'souq' ),
-					'placeholder' => __( 'Confirm your password', 'souq' ),
-					'required'    => false,
-					'class'       => array( 'form-row-wide' ),
-					'order'       => 20,
-				),
-			),
+			'first_name' => array( 'type' => 'text', 'label' => __( 'First name', 'souq' ), 'placeholder' => __( 'First name', 'souq' ), 'required' => true, 'order' => 10, 'autocomplete' => 'given-name' ),
+			'last_name'  => array( 'type' => 'text', 'label' => __( 'Last name', 'souq' ), 'placeholder' => __( 'Last name', 'souq' ), 'required' => true, 'order' => 20, 'autocomplete' => 'family-name' ),
+			'company'    => array( 'type' => 'text', 'label' => __( 'Company name', 'souq' ), 'placeholder' => __( 'Company name', 'souq' ), 'required' => false, 'order' => 25, 'autocomplete' => 'organization' ),
+			'country'    => array( 'type' => 'country', 'label' => __( 'Country / Region', 'souq' ), 'placeholder' => '', 'required' => true, 'order' => 30, 'autocomplete' => 'country' ),
+			'state'      => array( 'type' => 'state', 'label' => __( 'District', 'souq' ), 'placeholder' => __( 'Select a district', 'souq' ), 'required' => true, 'order' => 40, 'autocomplete' => 'address-level1' ),
+			'address_1'  => array( 'type' => 'textarea', 'label' => __( 'Address', 'souq' ), 'placeholder' => __( 'Enter your address', 'souq' ), 'required' => true, 'order' => 50, 'autocomplete' => 'address-line1' ),
+			'address_2'  => array( 'type' => 'text', 'label' => __( 'Apartment, suite, etc.', 'souq' ), 'placeholder' => __( 'Apartment, suite, unit, etc.', 'souq' ), 'required' => false, 'order' => 55, 'autocomplete' => 'address-line2' ),
+			'city'       => array( 'type' => 'text', 'label' => __( 'City', 'souq' ), 'placeholder' => __( 'City', 'souq' ), 'required' => true, 'order' => 60, 'autocomplete' => 'address-level2' ),
+			'postcode'   => array( 'type' => 'text', 'label' => __( 'Postal code', 'souq' ), 'placeholder' => __( 'Postal code', 'souq' ), 'required' => false, 'order' => 70, 'autocomplete' => 'postal-code' ),
+			'phone'      => array( 'type' => 'tel', 'label' => __( 'Phone', 'souq' ), 'placeholder' => __( 'Your phone number', 'souq' ), 'required' => true, 'order' => 80, 'autocomplete' => 'tel' ),
+			'email'      => array( 'type' => 'email', 'label' => __( 'Email', 'souq' ), 'placeholder' => __( 'your-email@example.com', 'souq' ), 'required' => true, 'order' => 90, 'autocomplete' => 'email' ),
 		);
+	}
+
+	/**
+	 * Built-in field IDs for a group (or both groups).
+	 *
+	 * @param string $group billing|shipping, or '' for both.
+	 * @return string[]
+	 */
+	public static function builtin_ids( $group = '' ) {
+		$defaults = self::default_fields();
+		if ( '' === $group ) {
+			return array_merge( array_keys( $defaults['billing'] ), array_keys( $defaults['shipping'] ) );
+		}
+		return isset( $defaults[ $group ] ) ? array_keys( $defaults[ $group ] ) : array();
+	}
+
+	/**
+	 * Country and district: never removable, because WooCommerce needs them
+	 * to match shipping zones and taxes.
+	 *
+	 * @param string $field_id Prefixed field ID.
+	 * @return bool
+	 */
+	public static function is_locked_field( $field_id ) {
+		return (bool) preg_match( '/^(billing|shipping)_(country|state)$/', $field_id );
+	}
+
+	/**
+	 * Whether a custom field ID (unprefixed, as stored) is well formed.
+	 *
+	 * @param string $field_id Field ID.
+	 * @return bool
+	 */
+	public static function is_custom_id( $field_id ) {
+		return (bool) preg_match( '/^souq_custom_[0-9]+$/', $field_id );
+	}
+
+	/**
+	 * Whether a checkout field key (prefixed) is one the builder manages.
+	 *
+	 * @param string $key   Checkout field key, e.g. billing_city or billing_souq_custom_1.
+	 * @param string $group billing|shipping.
+	 * @return bool
+	 */
+	public static function is_managed_field( $key, $group ) {
+		if ( in_array( $key, self::builtin_ids( $group ), true ) ) {
+			return true;
+		}
+		return 0 === strpos( $key, $group . '_' ) && self::is_custom_id( substr( $key, strlen( $group ) + 1 ) );
 	}
 
 	public static function instance() {
@@ -150,123 +153,166 @@ class Checkout_Customizer {
 			return;
 		}
 
-		// Single-country stores need no special handling here: WooCommerce
-		// renders the only allowed country, loads its states and posts it
-		// even when the field is absent (Settings > General > Selling locations).
-		add_filter( 'woocommerce_checkout_fields', array( $this, 'customize_checkout_fields' ), 99 );
+		// Address filters run for checkout and for My Account address forms.
 		add_filter( 'woocommerce_billing_fields', array( $this, 'customize_billing_fields' ), 99 );
 		add_filter( 'woocommerce_shipping_fields', array( $this, 'customize_shipping_fields' ), 99 );
+		// Custom fields are checkout-only.
+		add_filter( 'woocommerce_checkout_fields', array( $this, 'add_custom_checkout_fields' ), 99 );
 		add_filter( 'woocommerce_get_country_locale', array( $this, 'customize_country_locale' ), 99 );
 		add_filter( 'woocommerce_get_country_locale_default', array( $this, 'customize_default_country_locale' ), 99 );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'save_custom_checkout_fields' ), 20, 2 );
 		add_filter( 'woocommerce_admin_billing_fields', array( $this, 'add_admin_billing_custom_fields' ), 20, 3 );
 		add_filter( 'woocommerce_admin_shipping_fields', array( $this, 'add_admin_shipping_custom_fields' ), 20, 3 );
-		add_action( 'woocommerce_order_details_after_customer_details', array( $this, 'render_customer_custom_fields' ), 20 );
-		add_filter( 'woocommerce_email_order_meta_fields', array( $this, 'add_custom_fields_to_emails' ), 20, 3 );
+		// Custom fields (and the shipping email) are shown inside the billing
+		// or shipping address they belong to: order preview, order screen,
+		// thank-you page, My Account and emails all use these addresses.
+		add_filter( 'woocommerce_order_get_formatted_billing_address', array( $this, 'append_billing_details' ), 20, 3 );
+		add_filter( 'woocommerce_order_get_formatted_shipping_address', array( $this, 'append_shipping_details' ), 20, 3 );
 	}
 
 	/**
-	 * Fields the builder must never remove: WooCommerce needs country and
-	 * state to match shipping zones and taxes.
+	 * Get the stored checkout configuration, normalised and migrated.
 	 *
-	 * @param string $field_id Field ID (prefixed or unprefixed).
-	 * @return bool
-	 */
-	private static function is_protected_field( $field_id ) {
-		return (bool) preg_match( '/(^|_)(country|state)$/', $field_id );
-	}
-
-	/**
-	 * WooCommerce core address fields that the builder does not list and has
-	 * always left off the Souq checkout (company, address line 2, shipping
-	 * phone). Everything else it doesn't manage passes through untouched.
-	 *
-	 * @param string $field_id Field ID (billing_/shipping_ prefixed or bare).
-	 * @param string $group    billing|shipping|account.
-	 * @return bool
-	 */
-	private static function is_hidden_core_field( $field_id, $group ) {
-		if ( ! in_array( $group, array( 'billing', 'shipping' ), true ) ) {
-			return false;
-		}
-		$key    = preg_replace( '/^' . preg_quote( $group, '/' ) . '_/', '', $field_id );
-		$hidden = array( 'company', 'address_2' );
-		if ( 'shipping' === $group ) {
-			$hidden[] = 'phone'; // billing_phone is a managed built-in field.
-		}
-
-		/**
-		 * Filter the WooCommerce core address fields Souq keeps off checkout.
-		 *
-		 * @param string[] $hidden Unprefixed keys, e.g. 'company', 'address_2'.
-		 * @param string   $group  billing|shipping.
-		 */
-		$hidden = (array) apply_filters( 'souq_checkout_hidden_core_fields', $hidden, $group );
-
-		return in_array( $key, $hidden, true );
-	}
-
-	/**
-	 * Get the stored checkout configuration.
-	 *
-	 * @return array
+	 * @return array{fields: array, deleted_fields: string[], version: int}
 	 */
 	public static function get_config() {
-		$config = (array) get_option( self::OPTION_KEY, array() );
-		// 'countries' was a hidden allowed-country restriction with no UI;
-		// country restrictions belong to WooCommerce > Settings > General.
-		unset( $config['shipping'], $config['countries'] );
+		$stored = get_option( self::OPTION_KEY, array() );
+		$stored = is_array( $stored ) ? $stored : array();
 
-		$config = array_merge(
-			array(
-				'fields'          => array(),
-				'deleted_fields'  => array(),
-			),
-			$config
+		$fields = isset( $stored['fields'] ) && is_array( $stored['fields'] ) ? $stored['fields'] : array();
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			$fields[ $group ] = isset( $fields[ $group ] ) && is_array( $fields[ $group ] ) ? $fields[ $group ] : array();
+		}
+
+		$deleted = isset( $stored['deleted_fields'] ) && is_array( $stored['deleted_fields'] ) ? $stored['deleted_fields'] : array();
+		$deleted = array_filter( $deleted, 'is_string' );
+
+		if ( (int) ( $stored['version'] ?? 1 ) < 2 ) {
+			// Before version 2 these were always hidden; keep them off until
+			// the merchant adds them back from the builder.
+			$deleted = array_merge( $deleted, array( 'billing_company', 'billing_address_2', 'shipping_company', 'shipping_address_2' ) );
+		}
+
+		// "Keep billing fields same as shipping": billing is a copy of the
+		// shipping setup (fields, removed fields and custom fields).
+		$same_as_shipping = ! empty( $stored[ self::SAME_AS_SHIPPING ] );
+		if ( $same_as_shipping ) {
+			$fields['billing'] = self::mirror_shipping_fields( $fields['shipping'] );
+			$deleted           = self::mirror_shipping_deleted( $deleted );
+		}
+
+		// Only built-in, removable fields can be "deleted". This also drops
+		// legacy entries such as "_mirror_billing" or "billing:souq_custom_1".
+		$builtin = self::builtin_ids();
+		$deleted = array_values(
+			array_unique(
+				array_filter(
+					$deleted,
+					static function ( $id ) use ( $builtin ) {
+						return in_array( $id, $builtin, true ) && ! self::is_locked_field( $id );
+					}
+				)
+			)
 		);
 
-		$default_state = self::default_fields()['billing']['billing_state'];
-		if ( ! isset( $config['fields'] ) || ! is_array( $config['fields'] ) ) {
-			$config['fields'] = array();
-		}
-
-		// Locked state controls may have been saved without their disabled inputs.
+		// District keeps WooCommerce's own type and is always required.
+		$state_default = self::address_definitions()['state'];
 		foreach ( array( 'billing', 'shipping' ) as $group ) {
-			$field_id = $group . '_state';
-			if ( ! isset( $config['fields'][ $group ] ) || ! is_array( $config['fields'][ $group ] ) ) {
-				$config['fields'][ $group ] = array();
-			}
-			$stored = isset( $config['fields'][ $group ][ $field_id ] ) && is_array( $config['fields'][ $group ][ $field_id ] )
-				? $config['fields'][ $group ][ $field_id ]
-				: array();
-			$field = array_merge( $default_state, $stored );
-
-			foreach ( array( 'type', 'label', 'placeholder', 'required' ) as $key ) {
-				$field[ $key ] = $default_state[ $key ];
-			}
-
-			$config['fields'][ $group ][ $field_id ] = $field;
+			$id   = $group . '_state';
+			$cfg  = isset( $fields[ $group ][ $id ] ) && is_array( $fields[ $group ][ $id ] ) ? $fields[ $group ][ $id ] : array();
+			$cfg['type']     = 'state';
+			$cfg['required'] = true;
+			$fields[ $group ][ $id ] = $cfg + array(
+				'label'       => $state_default['label'],
+				'placeholder' => $state_default['placeholder'],
+				'order'       => $state_default['order'],
+			);
 		}
 
-		return $config;
+		return array(
+			'fields'                 => $fields,
+			'deleted_fields'         => $deleted,
+			'version'                => self::CONFIG_VERSION,
+			self::SAME_AS_SHIPPING   => $same_as_shipping,
+		);
 	}
 
 	/**
-	 * Get the countries available for a checkout address group.
+	 * Whether the builder's "Keep billing fields same as shipping" is on.
 	 *
-	 * @param string $group Address group.
+	 * @param array $config Optional config from get_config().
+	 * @return bool
+	 */
+	public static function billing_same_as_shipping( $config = null ) {
+		$config = null === $config ? self::get_config() : $config;
+		return ! empty( $config[ self::SAME_AS_SHIPPING ] );
+	}
+
+	/**
+	 * Billing field settings copied from the shipping ones: shipping_X
+	 * becomes billing_X; custom fields keep their ID.
+	 *
+	 * @param array $shipping Shipping field settings keyed by field ID.
 	 * @return array
 	 */
-	public static function get_available_countries( $group ) {
-		if ( ! function_exists( 'WC' ) || ! WC() || ! WC()->countries ) {
-			return array();
+	public static function mirror_shipping_fields( $shipping ) {
+		$billing = array();
+		foreach ( (array) $shipping as $field_id => $cfg ) {
+			if ( ! is_array( $cfg ) ) {
+				continue;
+			}
+			if ( self::is_custom_id( $field_id ) ) {
+				$billing[ $field_id ] = $cfg;
+			} elseif ( 0 === strpos( $field_id, 'shipping_' ) ) {
+				$billing[ 'billing_' . substr( $field_id, 9 ) ] = $cfg;
+			}
 		}
+		return $billing;
+	}
 
-		if ( 'shipping' === $group ) {
-			return WC()->countries->get_shipping_countries();
+	/**
+	 * Removed fields with billing's replaced by a copy of shipping's.
+	 *
+	 * @param string[] $deleted Removed built-in field IDs.
+	 * @return string[]
+	 */
+	public static function mirror_shipping_deleted( $deleted ) {
+		$out = array();
+		foreach ( (array) $deleted as $id ) {
+			if ( 0 === strpos( $id, 'shipping_' ) ) {
+				$out[] = $id;
+				$out[] = 'billing_' . substr( $id, 9 );
+			}
 		}
+		return array_values( array_unique( $out ) );
+	}
 
-		return WC()->countries->get_allowed_countries();
+	/**
+	 * Whether a built-in field has been removed in the builder.
+	 *
+	 * @param string $field_id Prefixed field ID.
+	 * @param array  $config   Optional config from get_config().
+	 * @return bool
+	 */
+	public static function is_removed( $field_id, $config = null ) {
+		$config = null === $config ? self::get_config() : $config;
+		return in_array( $field_id, $config['deleted_fields'], true );
+	}
+
+	/**
+	 * Resolve a safe field type for a built-in or custom field.
+	 *
+	 * @param string $field_id Prefixed checkout key or stored ID.
+	 * @param string $type     Requested type.
+	 * @return string
+	 */
+	public static function sanitize_field_type( $field_id, $type ) {
+		if ( preg_match( '/(^|_)(country|state)$/', $field_id, $match ) ) {
+			return $match[2];
+		}
+		$type    = sanitize_key( (string) $type );
+		$allowed = false !== strpos( $field_id, 'souq_custom_' ) ? self::CUSTOM_TYPES : self::BUILTIN_TYPES;
+		return in_array( $type, $allowed, true ) ? $type : 'text';
 	}
 
 	/**
@@ -280,15 +326,72 @@ class Checkout_Customizer {
 		$requirements = $this->get_address_field_requirements();
 
 		foreach ( $locales as &$locale ) {
+			if ( ! is_array( $locale ) ) {
+				continue;
+			}
 			foreach ( $requirements as $field => $required ) {
 				if ( isset( $locale[ $field ] ) ) {
 					$locale[ $field ]['required'] = $required;
 				}
 			}
+			$locale = self::without_locale_priorities( $locale );
 		}
 		unset( $locale );
 
 		return $locales;
+	}
+
+	/**
+	 * Remove locale settings that would undo the builder in the browser.
+	 *
+	 * WooCommerce's address-i18n.js applies the locale whenever the country
+	 * loads or changes: it re-sorts fields by priority and rewrites labels
+	 * and placeholders. Priorities are always dropped (the server renders the
+	 * builder's order, per group). Labels and placeholders come from the
+	 * builder too, except country and district, which keep the locale's
+	 * country wording unless the builder sets its own. Required states can't differ per group in the shared
+	 * locale; the checkout script restores them (assets/js/checkout-address.js).
+	 *
+	 * @param array $locale Locale fields.
+	 * @return array
+	 */
+	private static function without_locale_priorities( $locale ) {
+		static $custom = null;
+		if ( null === $custom ) {
+			$custom = array(
+				'label'       => array(),
+				'placeholder' => array(),
+			);
+			$config = self::get_config();
+			foreach ( array( 'billing', 'shipping' ) as $group ) {
+				foreach ( $config['fields'][ $group ] as $field_id => $cfg ) {
+					if ( ! is_array( $cfg ) || ! preg_match( '/^' . $group . '_(.+)$/', $field_id, $match ) ) {
+						continue;
+					}
+					if ( isset( $cfg['label'] ) && '' !== $cfg['label'] ) {
+						$custom['label'][ $match[1] ] = true;
+					}
+					if ( isset( $cfg['placeholder'] ) ) {
+						$custom['placeholder'][ $match[1] ] = true;
+					}
+				}
+			}
+		}
+
+		foreach ( $locale as $field => $settings ) {
+			if ( ! is_array( $settings ) ) {
+				continue;
+			}
+			unset( $locale[ $field ]['priority'] );
+			$locale_worded = in_array( $field, array( 'country', 'state' ), true );
+			if ( ! $locale_worded || isset( $custom['label'][ $field ] ) ) {
+				unset( $locale[ $field ]['label'] );
+			}
+			if ( ! $locale_worded || isset( $custom['placeholder'][ $field ] ) ) {
+				unset( $locale[ $field ]['placeholder'] );
+			}
+		}
+		return $locale;
 	}
 
 	/**
@@ -305,223 +408,219 @@ class Checkout_Customizer {
 			$fields[ $field ]['required'] = $required;
 		}
 
-		return $fields;
+		return self::without_locale_priorities( $fields );
 	}
 
 	/**
-	 * Return explicitly configured required states for address locale fields.
+	 * Required states for locale-driven address fields.
+	 *
+	 * WooCommerce's locale is shared by billing and shipping, so one value
+	 * per field: the shipping setting wins, as shipping is the main form.
 	 *
 	 * @return array<string, bool>
 	 */
 	private function get_address_field_requirements() {
-		$field_map = array(
-			'billing_country'   => 'country',
-			'billing_state'     => 'state',
-			'billing_address_1' => 'address_1',
-			'billing_city'      => 'city',
-			'billing_postcode'  => 'postcode',
-			'billing_phone'     => 'phone',
-			'shipping_country'  => 'country',
-			'shipping_state'    => 'state',
-			'shipping_address_1'=> 'address_1',
-			'shipping_city'     => 'city',
-			'shipping_postcode' => 'postcode',
-			'shipping_phone'    => 'phone',
-		);
+		$locale_keys  = array( 'country', 'state', 'address_1', 'address_2', 'city', 'postcode', 'company' );
 		$config       = self::get_config();
-		$field_config = isset( $config['fields'] ) && is_array( $config['fields'] )
-			? $config['fields']
-			: array();
 		$requirements = array();
 
-		foreach ( $field_config as $group_fields ) {
-			if ( ! is_array( $group_fields ) ) {
-				continue;
-			}
-			foreach ( $group_fields as $field_id => $field_cfg ) {
-				if ( ! isset( $field_map[ $field_id ] ) || ! is_array( $field_cfg ) || ! array_key_exists( 'required', $field_cfg ) ) {
-					continue;
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			foreach ( $locale_keys as $suffix ) {
+				$cfg = $config['fields'][ $group ][ $group . '_' . $suffix ] ?? null;
+				if ( is_array( $cfg ) && array_key_exists( 'required', $cfg ) ) {
+					$requirements[ $suffix ] = (bool) $cfg['required'];
 				}
-				$requirements[ $field_map[ $field_id ] ] = (bool) $field_cfg['required'];
 			}
 		}
 
 		return $requirements;
 	}
 
+	public function customize_billing_fields( $fields ) {
+		return $this->customize_group_fields( (array) $fields, 'billing' );
+	}
+
+	public function customize_shipping_fields( $fields ) {
+		return $this->customize_group_fields( (array) $fields, 'shipping' );
+	}
+
 	/**
-	 * Apply merchant field customisations to WooCommerce checkout fields.
+	 * Apply the builder to one address group.
+	 *
+	 * @param array  $fields WooCommerce fields for the group.
+	 * @param string $group  billing|shipping.
+	 * @return array
+	 */
+	private function customize_group_fields( $fields, $group ) {
+		$config      = self::get_config();
+		$definitions = self::default_fields()[ $group ];
+		$group_cfg   = $config['fields'][ $group ];
+		$out         = array();
+
+		// Fields added by WooCommerce extensions pass through untouched.
+		foreach ( $fields as $key => $field ) {
+			if ( ! isset( $definitions[ $key ] ) ) {
+				$out[ $key ] = $field;
+			}
+		}
+
+		foreach ( $definitions as $key => $definition ) {
+			if ( self::is_removed( $key, $config ) ) {
+				continue;
+			}
+			$base        = isset( $fields[ $key ] ) && is_array( $fields[ $key ] ) ? $fields[ $key ] : self::field_from_definition( $key, $definition );
+			$cfg         = isset( $group_cfg[ $key ] ) && is_array( $group_cfg[ $key ] ) ? $group_cfg[ $key ] : array();
+			$out[ $key ] = $this->apply_field_config( $base, $key, $cfg, $definition );
+		}
+
+		return self::sort_by_priority( $out );
+	}
+
+	/**
+	 * Add the merchant's custom fields to the checkout (not to My Account).
 	 *
 	 * @param array $fields WooCommerce checkout fields.
 	 * @return array
 	 */
-	public function customize_checkout_fields( $fields ) {
-		$config  = self::get_config();
-		$fields_config = isset( $config['fields'] ) && is_array( $config['fields'] )
-			? $config['fields']
-			: array();
+	public function add_custom_checkout_fields( $fields ) {
+		$config = self::get_config();
 
-		// Built-in field IDs per group — these always render on the checkout flow
-		// unless the merchant explicitly deleted them. Only custom fields the
-		// merchant added (souq_custom_*) are subject to the 'enabled' toggle.
-		$builtin_by_group = array();
-		$billing_defaults = self::default_fields()['billing'] ?? array();
-		foreach ( array_keys( $billing_defaults ) as $field_id ) {
-			$builtin_by_group['billing'][] = $field_id;
-			// Shipping fields are derived from billing by prefix swap (minus
-			// phone/email, which are billing-only).
-			if ( ! in_array( $field_id, array( 'billing_phone', 'billing_email' ), true ) ) {
-				$builtin_by_group['shipping'][] = preg_replace( '/^billing_/', 'shipping_', $field_id );
-			}
-		}
-		$builtin_by_group['account'] = array_keys( self::default_fields()['account'] ?? array() );
-
-		foreach ( array( 'billing', 'shipping', 'account' ) as $group ) {
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
 			if ( ! isset( $fields[ $group ] ) || ! is_array( $fields[ $group ] ) ) {
 				continue;
 			}
-
-			$group_cfg = isset( $fields_config[ $group ] ) && is_array( $fields_config[ $group ] )
-				? $fields_config[ $group ]
-				: array();
-
-			// Build ordered list: start from WooCommerce defaults as the base,
-			// apply merchant overrides on top (labels, required, type, order).
-			// Built-in fields always render unless deleted; custom fields are
-			// gated by the 'enabled' toggle. Sorted by merchant's saved order.
-			$ordered = array();
-			$orders  = array();
-
-			foreach ( $fields[ $group ] as $field_id => $wc_field ) {
-				$is_builtin = in_array( $field_id, $builtin_by_group[ $group ] ?? array(), true );
-
-				// Fields the builder doesn't manage (WooCommerce's company /
-				// address_2 / account_username, or fields added by payment,
-				// VAT or delivery plugins) pass through untouched. Their
-				// visibility stays under WooCommerce's own settings.
-				if ( ! $is_builtin ) {
-					if ( self::is_hidden_core_field( $field_id, $group ) ) {
-						continue;
-					}
-					$ordered[ $field_id ] = array();
-					$orders[ $field_id ]  = isset( $wc_field['priority'] ) ? (int) $wc_field['priority'] : 999;
+			foreach ( $config['fields'][ $group ] as $field_id => $cfg ) {
+				if ( ! self::is_custom_id( $field_id ) || ! is_array( $cfg ) || empty( $cfg['enabled'] ) ) {
 					continue;
 				}
-
-				$field_cfg = isset( $group_cfg[ $field_id ] ) && is_array( $group_cfg[ $field_id ] ) ? $group_cfg[ $field_id ] : array();
-				if ( self::is_protected_field( $field_id )
-					|| ! $this->is_checkout_field_deleted( $field_id, $group, $config['deleted_fields'] ) ) {
-					$ordered[ $field_id ] = $field_cfg;
-					$orders[ $field_id ]  = isset( $field_cfg['order'] ) ? (int) $field_cfg['order'] : 999;
-				}
+				$key = $group . '_' . $field_id;
+				$fields[ $group ][ $key ] = $this->apply_field_config(
+					array(
+						'type'     => 'text',
+						'label'    => '',
+						'required' => false,
+						'class'    => array( 'form-row-wide' ),
+					),
+					$key,
+					$cfg,
+					array( 'order' => 999 )
+				);
 			}
-
-			if ( in_array( $group, array( 'billing', 'shipping' ), true ) ) {
-				foreach ( $group_cfg as $field_id => $field_cfg ) {
-					if ( 0 !== strpos( $field_id, 'souq_custom_' ) || ! is_array( $field_cfg ) || empty( $field_cfg['enabled'] ) ) {
-						continue;
-					}
-
-					$checkout_field_id = $group . '_' . $field_id;
-					if ( $this->is_checkout_field_deleted( $field_id, $group, $config['deleted_fields'] ) ) {
-						continue;
-					}
-
-					$ordered[ $checkout_field_id ] = $field_cfg;
-					$orders[ $checkout_field_id ]  = isset( $field_cfg['order'] ) ? (int) $field_cfg['order'] : 999;
-				}
-			}
-
-			asort( $orders, SORT_NUMERIC );
-			$new_fields = array();
-			foreach ( $orders as $field_id => $dummy ) {
-				if ( ! isset( $ordered[ $field_id ] ) ) {
-					continue;
-				}
-				$field_cfg = $ordered[ $field_id ];
-
-				// Start from WooCommerce default for the field if we have it,
-				// otherwise build a blank one.
-				if ( isset( $fields[ $group ][ $field_id ] ) ) {
-					$field = $fields[ $group ][ $field_id ];
-				} else {
-					$field = array(
-						'type'        => 'text',
-						'label'       => '',
-						'placeholder' => '',
-						'required'    => true,
-						'class'       => array(),
-					);
-				}
-
-				// Apply customisations.
-				if ( isset( $field_cfg['label'] ) && '' !== $field_cfg['label'] ) {
-					$field['label'] = $field_cfg['label'];
-				}
-				if ( isset( $field_cfg['placeholder'] ) ) {
-					$field['placeholder'] = $field_cfg['placeholder'];
-				}
-				if ( array_key_exists( 'required', $field_cfg ) ) {
-					$field['required'] = (bool) $field_cfg['required'];
-				}
-				if ( isset( $field_cfg['type'] ) ) {
-					$field['type'] = $this->get_checkout_field_type( $field_id, $field_cfg['type'] );
-				}
-				if ( 'checkbox' === ( $field['type'] ?? '' ) ) {
-					$field['unchecked_value'] = '';
-				}
-				// CSS classes are deliberately NOT overridden: WooCommerce's
-				// checkout.js keys off them (e.g. `.address-field select`
-				// triggers the shipping-rate refresh when the district changes).
-				$field['priority'] = isset( $field_cfg['order'] )
-					? (int) $field_cfg['order']
-					: ( isset( $field['priority'] ) ? (int) $field['priority'] : 999 );
-
-				// Country and state keep WooCommerce's own field types.
-				if ( preg_match( '/^(billing|shipping)_(country|state)$/', $field_id, $locale_match ) ) {
-					$field['type'] = $locale_match[2];
-				}
-
-				$new_fields[ $field_id ] = $field;
-			}
-
-			$fields[ $group ] = $new_fields;
+			$fields[ $group ] = self::sort_by_priority( $fields[ $group ] );
 		}
 
 		return $fields;
 	}
 
 	/**
-	 * Resolve a safe checkout field type.
+	 * Build a WooCommerce field array for a built-in field WooCommerce did not
+	 * provide (shipping email, or one hidden in WooCommerce's own settings).
 	 *
-	 * @param string $field_id Checkout field ID.
-	 * @param string $type     Requested field type.
-	 * @return string
+	 * @param string $key        Prefixed field key.
+	 * @param array  $definition Built-in definition.
+	 * @return array
 	 */
-	private function get_checkout_field_type( $field_id, $type ) {
-		$type = sanitize_key( $type );
-
-		if ( false !== strpos( $field_id, '_souq_custom_' ) ) {
-			$allowed_types = array( 'text', 'email', 'tel', 'textarea', 'checkbox' );
-			return in_array( $type, $allowed_types, true ) ? $type : 'text';
+	private static function field_from_definition( $key, $definition ) {
+		$suffix = preg_replace( '/^(billing|shipping)_/', '', $key );
+		$field  = array(
+			'type'         => $definition['type'],
+			'label'        => $definition['label'],
+			'placeholder'  => $definition['placeholder'],
+			'required'     => $definition['required'],
+			'class'        => array( 'form-row-wide' ),
+			'autocomplete' => $definition['autocomplete'],
+			'priority'     => $definition['order'],
+		);
+		if ( in_array( $suffix, array( 'country', 'state', 'address_1', 'address_2', 'city', 'postcode' ), true ) ) {
+			$field['class'][] = 'address-field';
 		}
-
-		$allowed_types = array( 'text', 'email', 'tel', 'textarea', 'password', 'country', 'state', 'checkbox' );
-		return in_array( $type, $allowed_types, true ) ? $type : 'text';
+		if ( 'email' === $suffix ) {
+			$field['validate'] = array( 'email' );
+		} elseif ( 'phone' === $suffix ) {
+			$field['validate'] = array( 'phone' );
+		} elseif ( 'postcode' === $suffix ) {
+			$field['validate'] = array( 'postcode' );
+		} elseif ( 'state' === $suffix ) {
+			$field['validate'] = array( 'state' );
+		}
+		return $field;
 	}
 
 	/**
-	 * Check whether a field was removed, supporting group-specific custom IDs.
+	 * Apply the merchant's settings to one field.
 	 *
-	 * @param string $field_id Field ID.
-	 * @param string $group    Checkout group.
-	 * @param array  $deleted  Deleted field IDs.
+	 * @param array  $field      WooCommerce field.
+	 * @param string $key        Prefixed field key.
+	 * @param array  $cfg        Stored settings.
+	 * @param array  $definition Built-in definition (or defaults for custom fields).
+	 * @return array
+	 */
+	private function apply_field_config( $field, $key, $cfg, $definition ) {
+		// Without a saved value the builder's default applies, so checkout
+		// shows what the builder shows. Country and district keep
+		// WooCommerce's country-specific wording unless the merchant set one.
+		$use_defaults = ! self::is_locked_field( $key );
+
+		if ( isset( $cfg['label'] ) && '' !== $cfg['label'] ) {
+			$field['label'] = $cfg['label'];
+		} elseif ( $use_defaults && isset( $definition['label'] ) ) {
+			$field['label'] = $definition['label'];
+		}
+		if ( isset( $cfg['placeholder'] ) ) {
+			$field['placeholder'] = $cfg['placeholder'];
+		} elseif ( $use_defaults && isset( $definition['placeholder'] ) ) {
+			$field['placeholder'] = $definition['placeholder'];
+		}
+		// Without a saved choice, the builder's default applies, so the
+		// checkout matches what the builder shows.
+		if ( array_key_exists( 'required', $cfg ) ) {
+			$field['required'] = (bool) $cfg['required'];
+		} elseif ( array_key_exists( 'required', $definition ) ) {
+			$field['required'] = (bool) $definition['required'];
+		}
+		if ( isset( $cfg['type'] ) ) {
+			$field['type'] = self::sanitize_field_type( $key, $cfg['type'] );
+		}
+		if ( self::is_locked_field( $key ) ) {
+			$field['type'] = preg_replace( '/^(billing|shipping)_/', '', $key );
+		}
+		if ( 'checkbox' === ( $field['type'] ?? '' ) ) {
+			$field['unchecked_value'] = '';
+		}
+		// CSS classes are deliberately left alone: WooCommerce's checkout.js
+		// keys off them (e.g. `.address-field` refreshes shipping rates).
+		$field['priority'] = isset( $cfg['order'] ) ? (int) $cfg['order'] : (int) ( $definition['order'] ?? ( $field['priority'] ?? 999 ) );
+
+		return $field;
+	}
+
+	/**
+	 * Sort fields by priority, keeping the order of equal priorities.
+	 *
+	 * @param array $fields Fields.
+	 * @return array
+	 */
+	private static function sort_by_priority( $fields ) {
+		uasort(
+			$fields,
+			static function ( $a, $b ) {
+				return ( (int) ( $a['priority'] ?? 999 ) ) <=> ( (int) ( $b['priority'] ?? 999 ) );
+			}
+		);
+		return $fields;
+	}
+
+	/**
+	 * Whether a custom field is active.
+	 *
+	 * @param array  $config   Config from get_config().
+	 * @param string $group    billing|shipping.
+	 * @param string $field_id Custom field ID.
 	 * @return bool
 	 */
-	private function is_checkout_field_deleted( $field_id, $group, $deleted ) {
-		$deleted = (array) $deleted;
-		return in_array( $field_id, $deleted, true )
-			|| in_array( $group . ':' . $field_id, $deleted, true );
+	private function is_custom_field_active( $config, $group, $field_id ) {
+		$cfg = $config['fields'][ $group ][ $field_id ] ?? null;
+		return self::is_custom_id( $field_id ) && is_array( $cfg ) && ! empty( $cfg['enabled'] );
 	}
 
 	/**
@@ -541,10 +640,7 @@ class Checkout_Customizer {
 				: array();
 
 			foreach ( $group_fields as $field_id => $field_cfg ) {
-				if ( 0 !== strpos( $field_id, 'souq_custom_' )
-					|| ! is_array( $field_cfg )
-					|| empty( $field_cfg['enabled'] )
-					|| $this->is_checkout_field_deleted( $field_id, $group, $config['deleted_fields'] ) ) {
+				if ( ! $this->is_custom_field_active( $config, $group, $field_id ) ) {
 					continue;
 				}
 
@@ -553,7 +649,7 @@ class Checkout_Customizer {
 					continue;
 				}
 
-				$type  = $this->get_checkout_field_type( $checkout_field_id, $field_cfg['type'] ?? 'text' );
+				$type  = self::sanitize_field_type( $checkout_field_id, $field_cfg['type'] ?? 'text' );
 				$value = $data[ $checkout_field_id ];
 				if ( 'checkbox' === $type ) {
 					$value = empty( $value ) ? '' : __( 'Yes', 'souq' );
@@ -604,43 +700,84 @@ class Checkout_Customizer {
 	 * @return array
 	 */
 	public function add_admin_shipping_custom_fields( $fields, $order = false, $context = 'edit' ) {
+		// WooCommerce has no shipping email of its own; the checkout stores
+		// it as _shipping_email order meta. Editable here; displayed inside
+		// the formatted shipping address (append_shipping_details()).
+		if ( ! isset( $fields['email'] ) ) {
+			$fields['email'] = array(
+				'label' => __( 'Email address', 'souq' ),
+				'show'  => false,
+			);
+		}
 		return $this->add_admin_custom_fields( $fields, $order, 'shipping' );
 	}
 
 	/**
-	 * Render custom checkout values on the customer's order details page.
+	 * Add billing custom fields to the order's formatted billing address.
 	 *
-	 * @param \WC_Order $order Order being viewed.
-	 * @return void
+	 * @param string    $address     Formatted address HTML (lines joined by <br/>).
+	 * @param array     $raw_address Address parts.
+	 * @param \WC_Order $order       Order.
+	 * @return string
 	 */
-	public function render_customer_custom_fields( $order ) {
-		$records = $this->get_custom_order_fields( $order );
-		if ( empty( $records ) ) {
-			return;
-		}
-
-		echo '<section class="souq-order-custom-fields"><h2>' . esc_html__( 'Additional checkout details', 'souq' ) . '</h2><dl class="souq-order-custom-fields__list">';
-		$this->render_custom_order_fields( $order );
-		echo '</dl></section>';
+	public function append_billing_details( $address, $raw_address, $order ) {
+		return $this->append_address_details( $address, $raw_address, $order, 'billing' );
 	}
 
 	/**
-	 * Add custom checkout values to WooCommerce order emails.
+	 * Add shipping custom fields, and the shipping email when it differs
+	 * from the billing one, to the order's formatted shipping address.
 	 *
-	 * @param array    $fields       Existing email fields.
-	 * @param bool     $sent_to_admin Whether the email is for an administrator.
-	 * @param \WC_Order $order       Order being emailed.
-	 * @return array
+	 * @param string    $address     Formatted address HTML (lines joined by <br/>).
+	 * @param array     $raw_address Address parts.
+	 * @param \WC_Order $order       Order.
+	 * @return string
 	 */
-	public function add_custom_fields_to_emails( $fields, $sent_to_admin, $order ) {
-		foreach ( $this->get_custom_order_fields( $order ) as $field_id => $field ) {
-			$fields[ 'souq_' . sanitize_key( $field_id ) ] = array(
-				'label' => $field['label'],
-				'value' => $field['value'],
-			);
+	public function append_shipping_details( $address, $raw_address, $order ) {
+		return $this->append_address_details( $address, $raw_address, $order, 'shipping' );
+	}
+
+	/**
+	 * Append "Label: value" lines for one address group.
+	 *
+	 * WooCommerce escapes the address parts and joins them with <br/>, and
+	 * plain-text emails turn <br/> into new lines, so the extra lines follow
+	 * the same format.
+	 *
+	 * @param string    $address     Formatted address.
+	 * @param array     $raw_address Address parts.
+	 * @param \WC_Order $order       Order.
+	 * @param string    $group       billing|shipping.
+	 * @return string
+	 */
+	private function append_address_details( $address, $raw_address, $order, $group ) {
+		// No address of this kind on the order: WooCommerce returned its
+		// "N/A"-style placeholder, which must stay as it is.
+		if ( ! $order instanceof \WC_Order || ! is_array( $raw_address ) || ! array_filter( array_map( 'strval', $raw_address ) ) ) {
+			return $address;
 		}
 
-		return $fields;
+		$lines = array();
+
+		if ( 'shipping' === $group ) {
+			$email = (string) $order->get_meta( '_shipping_email', true );
+			if ( '' !== $email && strtolower( $email ) !== strtolower( (string) $order->get_billing_email() ) ) {
+				$lines[] = esc_html__( 'Email', 'souq' ) . ': ' . esc_html( $email );
+			}
+		}
+
+		foreach ( $this->get_custom_order_fields( $order ) as $field ) {
+			if ( ! is_array( $field ) || ! isset( $field['group'], $field['label'], $field['value'] ) || $group !== $field['group'] || '' === (string) $field['value'] ) {
+				continue;
+			}
+			$lines[] = esc_html( $field['label'] ) . ': ' . nl2br( esc_html( $field['value'] ), false );
+		}
+
+		if ( empty( $lines ) ) {
+			return $address;
+		}
+
+		return ( '' !== (string) $address ? $address . '<br/>' : '' ) . implode( '<br/>', $lines );
 	}
 
 	/**
@@ -677,7 +814,8 @@ class Checkout_Customizer {
 
 			$fields[ $matches[1] ] = array(
 				'label'           => sanitize_text_field( $field['label'] ),
-				'show'            => true,
+				// Displayed inside the formatted address; editable here.
+				'show'            => false,
 				'type'            => 'text',
 				'id'              => '_' . $field_id,
 				'value'           => $field['value'],
@@ -720,128 +858,6 @@ class Checkout_Customizer {
 		$fields[ $field_id ]['value'] = $value;
 		$order->update_meta_data( $meta_key, $value );
 		$order->update_meta_data( '_souq_checkout_custom_fields', $fields );
-	}
-
-	/**
-	 * Render saved custom checkout values.
-	 *
-	 * @param \WC_Order $order Order to render.
-	 * @param string    $group Optional address group filter.
-	 * @return void
-	 */
-	private function render_custom_order_fields( $order, $group = '' ) {
-		foreach ( $this->get_custom_order_fields( $order ) as $field ) {
-			if ( ! is_array( $field ) || ! isset( $field['group'], $field['label'], $field['value'] )
-				|| ( '' !== $group && $group !== $field['group'] ) ) {
-				continue;
-			}
-
-			echo '<div class="souq-order-custom-fields__item"><dt>' . esc_html( $field['label'] ) . '</dt><dd>' . nl2br( esc_html( $field['value'] ) ) . '</dd></div>';
-		}
-	}
-
-	public function customize_billing_fields( $fields ) {
-		return $this->customize_group_fields( $fields, 'billing' );
-	}
-
-	public function customize_shipping_fields( $fields ) {
-		return $this->customize_group_fields( $fields, 'shipping' );
-	}
-
-	/**
-	 * Shared field customisation for an address group.
-	 *
-	 * @param array $fields
-	 * @param string $group 'billing' or 'shipping'.
-	 * @return array
-	 */
-	private function customize_group_fields( $fields, $group ) {
-		$config      = self::get_config();
-		$fields_conf = isset( $config['fields'][ $group ] ) && is_array( $config['fields'][ $group ] )
-			? $config['fields'][ $group ]
-			: array();
-
-		// Built-in field IDs — these always render unless deleted. Only custom
-		// fields the merchant added (souq_custom_*) are gated by 'enabled'.
-		$builtin_by_group = array();
-		$billing_defaults = self::default_fields()['billing'] ?? array();
-		foreach ( array_keys( $billing_defaults ) as $field_id ) {
-			$builtin_by_group['billing'][] = $field_id;
-			if ( ! in_array( $field_id, array( 'billing_phone', 'billing_email' ), true ) ) {
-				$builtin_by_group['shipping'][] = preg_replace( '/^billing_/', 'shipping_', $field_id );
-			}
-		}
-		$builtin_by_group['account'] = array_keys( self::default_fields()['account'] ?? array() );
-
-		// Start from WooCommerce defaults as the base, apply merchant overrides
-		// on top. Built-in fields always render unless deleted; custom fields are
-		// gated by 'enabled'. Sorted by merchant's saved order.
-		$ordered = array();
-		$orders  = array();
-
-		$config_ids = array();
-
-		foreach ( $fields as $field_id => $wc_field ) {
-			$config_field_id = 0 === strpos( $field_id, $group . '_' )
-				? $field_id
-				: $group . '_' . $field_id;
-			$is_builtin = in_array( $config_field_id, $builtin_by_group[ $group ] ?? array(), true );
-
-			// Unmanaged fields (WooCommerce or plugin-added) pass through.
-			if ( ! $is_builtin ) {
-				if ( self::is_hidden_core_field( $config_field_id, $group ) ) {
-					continue;
-				}
-				$ordered[ $field_id ] = array();
-				$orders[ $field_id ]  = isset( $wc_field['priority'] ) ? (int) $wc_field['priority'] : 999;
-				continue;
-			}
-
-			$field_cfg = isset( $fields_conf[ $config_field_id ] ) && is_array( $fields_conf[ $config_field_id ] ) ? $fields_conf[ $config_field_id ] : array();
-			if ( self::is_protected_field( $config_field_id )
-				|| ! $this->is_checkout_field_deleted( $config_field_id, $group, $config['deleted_fields'] ) ) {
-				$ordered[ $field_id ]    = $field_cfg;
-				$orders[ $field_id ]     = isset( $field_cfg['order'] ) ? (int) $field_cfg['order'] : 999;
-				$config_ids[ $field_id ] = $config_field_id;
-			}
-		}
-
-		asort( $orders, SORT_NUMERIC );
-		$new_fields = array();
-		foreach ( array_keys( $orders ) as $field_id ) {
-			if ( ! isset( $ordered[ $field_id ], $fields[ $field_id ] ) ) {
-				continue;
-			}
-			$field_cfg       = $ordered[ $field_id ];
-			$field           = $fields[ $field_id ];
-			$config_field_id = isset( $config_ids[ $field_id ] ) ? $config_ids[ $field_id ] : $field_id;
-
-			if ( isset( $field_cfg['label'] ) && '' !== $field_cfg['label'] ) {
-				$field['label'] = $field_cfg['label'];
-			}
-			if ( isset( $field_cfg['placeholder'] ) ) {
-				$field['placeholder'] = $field_cfg['placeholder'];
-			}
-			if ( array_key_exists( 'required', $field_cfg ) ) {
-				$field['required'] = (bool) $field_cfg['required'];
-			}
-			if ( isset( $field_cfg['type'] ) ) {
-				$field['type'] = $this->get_checkout_field_type( $config_field_id, $field_cfg['type'] );
-			}
-			if ( isset( $field_cfg['order'] ) ) {
-				$field['priority'] = (int) $field_cfg['order'];
-			}
-
-			// Country and state keep WooCommerce's own field types (and its
-			// single-country rendering).
-			if ( preg_match( '/_(country|state)$/', $config_field_id, $locale_match ) ) {
-				$field['type'] = $locale_match[1];
-			}
-
-			$new_fields[ $field_id ] = $field;
-		}
-
-		return $new_fields;
 	}
 }
 

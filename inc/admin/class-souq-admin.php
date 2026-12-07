@@ -41,6 +41,9 @@ class Admin {
 		}
 
 		add_action( 'admin_menu', array( $this, 'add_admin_menu' ), 25 );
+		// Fires just before WordPress refuses an admin page that no longer
+		// exists, which is exactly when an old bookmark is opened.
+		add_action( 'admin_page_access_denied', array( $this, 'redirect_retired_pages' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_post_souq_save_checkout', array( $this, 'save_checkout_builder' ) );
 	}
@@ -57,9 +60,6 @@ class Admin {
 		}
 		check_admin_referer( 'souq_checkout_save', 'souq_checkout_nonce' );
 
-		$config = \Souq\Checkout_Customizer::get_config();
-		$fields = isset( $config['fields'] ) && is_array( $config['fields'] ) ? $config['fields'] : array();
-
 		// wp_unslash: WordPress magic-quotes $_POST, so without it every
 		// save adds backslashes to labels such as "Driver\'s note".
 		$posted_fields = isset( $_POST['souq_checkout'] ) && is_array( $_POST['souq_checkout'] )
@@ -69,11 +69,24 @@ class Admin {
 			? wp_unslash( (array) $_POST['souq_checkout_deleted'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize_deleted_checkout_fields().
 			: array();
 
+		$fields  = $this->sanitize_checkout_config( $posted_fields );
+		$deleted = $this->sanitize_deleted_checkout_fields( $posted_deleted );
+		$same    = ! empty( $_POST['souq_checkout_billing_same'] );
+
+		// Billing is saved as a copy of shipping, so unticking the box later
+		// starts billing from the same fields.
+		if ( $same ) {
+			$fields['billing'] = \Souq\Checkout_Customizer::mirror_shipping_fields( $fields['shipping'] );
+			$deleted           = \Souq\Checkout_Customizer::mirror_shipping_deleted( $deleted );
+		}
+
 		update_option(
 			\Souq\Checkout_Customizer::OPTION_KEY,
 			array(
-				'fields'         => $this->sanitize_checkout_config( $posted_fields, $fields ),
-				'deleted_fields' => $this->sanitize_deleted_checkout_fields( $posted_deleted ),
+				'version'                                     => \Souq\Checkout_Customizer::CONFIG_VERSION,
+				'fields'                                      => $fields,
+				'deleted_fields'                              => $deleted,
+				\Souq\Checkout_Customizer::SAME_AS_SHIPPING => $same,
 			)
 		);
 
@@ -83,24 +96,28 @@ class Admin {
 
 	/**
 	 * Add the top-level Souq menu and its subpages.
+	 *
+	 * The top-level item opens the setup checklist. Its first submenu entry
+	 * shares the "souq" slug, so WordPress lists it as "Setup" rather than
+	 * repeating "Souq".
 	 */
 	public function add_admin_menu() {
 		add_menu_page(
-			__( 'Souq', 'souq' ),
+			__( 'Store Setup', 'souq' ),
 			__( 'Souq', 'souq' ),
 			'manage_options',
 			'souq',
-			array( $this, 'render_dashboard' ),
+			array( $this, 'render_setup' ),
 			'dashicons-store',
 			55
 		);
 
 		add_submenu_page(
 			'souq',
-			__( 'Setup', 'souq' ),
+			__( 'Store Setup', 'souq' ),
 			__( 'Setup', 'souq' ),
 			'manage_options',
-			'souq-setup',
+			'souq',
 			array( $this, 'render_setup' )
 		);
 
@@ -133,6 +150,27 @@ class Admin {
 
 		// Load page-specific assets.
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+	}
+
+	/**
+	 * Send old bookmarks to where those pages live now: the Setup checklist
+	 * was souq-setup, and Storefront Setup was under Appearance.
+	 */
+	public function redirect_retired_pages() {
+		global $pagenow;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+
+		if ( 'admin.php' === $pagenow && 'souq-setup' === $page ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=souq' ) );
+			exit;
+		}
+		if ( 'themes.php' === $pagenow && 'souq-storefront-setup' === $page ) {
+			// Keep the result flags the old page used.
+			$args = array_intersect_key( wp_unslash( $_GET ), array_flip( array( 'souq-setup', 'souq-templates' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			wp_safe_redirect( add_query_arg( array_map( 'sanitize_key', $args ), admin_url( 'admin.php?page=souq-settings' ) ) );
+			exit;
+		}
 	}
 
 	/**
@@ -230,7 +268,7 @@ class Admin {
 	 */
 	public function enqueue_assets( $hook ) {
 		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->id, array( 'toplevel_page_souq', 'souq_page_souq-setup', 'souq_page_souq-settings', 'souq_page_souq-checkout', 'souq_page_souq-pre-order' ), true ) ) {
+		if ( ! $screen || ! in_array( $screen->id, array( 'toplevel_page_souq', 'souq_page_souq-settings', 'souq_page_souq-checkout', 'souq_page_souq-pre-order' ), true ) ) {
 			return;
 		}
 
@@ -238,89 +276,34 @@ class Admin {
 		wp_enqueue_style(
 			'souq-admin',
 			SOUQ_URI . '/assets/css/admin.css',
-			array(),
+			array( 'dashicons' ),
 			file_exists( $admin_css ) ? (string) filemtime( $admin_css ) : SOUQ_VERSION
 		);
-	}
 
-	/**
-	 * Top-level dashboard: quick status + shortcuts.
-	 */
-	public function render_dashboard() {
-		?>
-		<div class="wrap souq-admin-dashboard">
-			<h1><?php esc_html_e( 'Souq', 'souq' ); ?></h1>
-			<?php
-			$setup = $this->get_setup_status();
-			?>
-			<div class="souq-admin__grid">
-				<div class="souq-admin__card">
-					<h2><?php esc_html_e( 'Store setup', 'souq' ); ?></h2>
-					<table class="souq-status-table wp-list-table widefat fixed striped">
-						<thead>
-							<tr>
-								<th scope="col"><?php esc_html_e( 'Check', 'souq' ); ?></th>
-								<th scope="col"><?php esc_html_e( 'Status', 'souq' ); ?></th>
-								<th scope="col"><?php esc_html_e( 'What to do', 'souq' ); ?></th>
-							</tr>
-						</thead>
-						<tbody>
-							<?php foreach ( $setup as $check ) : ?>
-								<tr>
-									<td><?php echo esc_html( $check['label'] ); ?></td>
-									<td>
-										<span class="souq-status souq-status--<?php echo esc_attr( $check['ok'] ? 'ok' : 'warn' ); ?>">
-											<?php echo esc_html( $check['ok'] ? __( 'OK', 'souq' ) : __( 'Needs attention', 'souq' ) ); ?>
-										</span>
-									</td>
-									<td>
-										<p><?php echo esc_html( $check['message'] ); ?></p>
-										<?php echo $check['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-									</td>
-								</tr>
-							<?php endforeach; ?>
-						</tbody>
-					</table>
-				</div>
-
-				<div class="souq-admin__card">
-					<h2><?php esc_html_e( 'Quick links', 'souq' ); ?></h2>
-					<ul class="souq-quick-links">
-						<li>
-							<a class="souq-btn souq-btn--primary" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>">
-								<?php esc_html_e( 'Open Theme Customizer', 'souq' ); ?>
-							</a>
-						</li>
-						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=souq-checkout' ) ); ?>">
-								<?php esc_html_e( 'Checkout Form Builder', 'souq' ); ?>
-							</a>
-						</li>
-						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=souq-pre-order' ) ); ?>">
-								<?php esc_html_e( 'Pre-Order Settings', 'souq' ); ?>
-							</a>
-						</li>
-						<li>
-							<a class="souq-btn" href="<?php echo esc_url( $this->get_checkout_page_edit_url() ); ?>">
-								<?php esc_html_e( 'Edit Checkout Page', 'souq' ); ?>
-							</a>
-						</li>
-						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=wc-settings&tab=shipping' ) ); ?>">
-								<?php esc_html_e( 'WooCommerce Shipping Settings', 'souq' ); ?>
-							</a>
-						</li>
-						<li>
-							<a class="souq-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=wc-settings&tab=checkout' ) ); ?>">
-								<?php esc_html_e( 'WooCommerce Payments', 'souq' ); ?>
-							</a>
-						</li>
-					</ul>
-				</div>
-			</div>
-		</div>
-		<?php
+		if ( 'souq_page_souq-checkout' === $screen->id ) {
+			$builder_js = SOUQ_DIR . '/assets/js/admin-checkout-builder.js';
+			wp_enqueue_script(
+				'souq-checkout-builder',
+				SOUQ_URI . '/assets/js/admin-checkout-builder.js',
+				array( 'wp-a11y' ),
+				file_exists( $builder_js ) ? (string) filemtime( $builder_js ) : SOUQ_VERSION,
+				true
+			);
+			wp_localize_script(
+				'souq-checkout-builder',
+				'souqCheckoutBuilder',
+				array(
+					/* translators: %d: new position number. */
+					'moved'   => __( 'Moved to position %d.', 'souq' ),
+					/* translators: %s: field label. */
+					'removed' => __( '%s removed from checkout. Add it back from the removed fields below the list.', 'souq' ),
+					/* translators: %s: field label. */
+					'added'     => __( '%s added back to checkout.', 'souq' ),
+					'mirrorOn'  => __( 'Billing fields now copy the shipping fields.', 'souq' ),
+					'mirrorOff' => __( 'Billing fields can now be edited on their own.', 'souq' ),
+				)
+			);
+		}
 	}
 
 	/**
@@ -363,7 +346,8 @@ class Admin {
 	}
 
 	/**
-	 * Settings page: site identity shortcuts.
+	 * Settings page: theme shortcuts and the storefront setup tools
+	 * (Souq\Onboarding, formerly under Appearance).
 	 */
 	public function render_settings() {
 		?>
@@ -371,6 +355,7 @@ class Admin {
 			<h1><?php esc_html_e( 'Souq Settings', 'souq' ); ?></h1>
 			<p><?php esc_html_e( 'Global theme defaults. Colour, typography and layout are managed in the Theme Customizer.', 'souq' ); ?></p>
 
+			<h2><?php esc_html_e( 'Theme settings', 'souq' ); ?></h2>
 			<ul class="souq-quick-links">
 				<li>
 					<a class="button" href="<?php echo esc_url( admin_url( 'customize.php?autofocus[section]=title_tagline' ) ); ?>">
@@ -388,6 +373,12 @@ class Admin {
 					</a>
 				</li>
 			</ul>
+
+			<?php
+			if ( class_exists( '\Souq\Onboarding' ) ) {
+				\Souq\Onboarding::instance()->render_panel();
+			}
+			?>
 		</div>
 		<?php
 	}
@@ -649,41 +640,47 @@ class Admin {
 	}
 
 	/**
-	 * Checkout Form Builder page: lets merchants enable/disable fields,
-	 * set labels, placeholders, required/optional state and ordering.
+	 * Checkout Form Builder page.
+	 *
+	 * Every WooCommerce address field has a row, always present in the form:
+	 * removing one hides its row and shows it as a pill in the "Removed
+	 * WooCommerce fields" tray; clicking the pill brings the row back exactly
+	 * as it was. Country and district rows are locked. Custom fields are
+	 * added with "Add custom field" and deleted outright.
 	 */
 	public function render_checkout_builder() {
 		$checkout_status = $this->get_checkout_page_status();
-		$config = \Souq\Checkout_Customizer::get_config();
-		$fields = isset( $config['fields'] ) && is_array( $config['fields'] )
-			? $config['fields']
-			: array();
-		$deleted_fields = isset( $config['deleted_fields'] ) && is_array( $config['deleted_fields'] )
-			? $config['deleted_fields']
-			: array();
+		$config          = \Souq\Checkout_Customizer::get_config();
+		$shipping_first  = class_exists( '\WC_Shipping_Zones' ) && count( \WC_Shipping_Zones::get_zones() ) > 0;
 
-		$shipping_enabled = class_exists( '\WC_Shipping_Zones' ) && count( \WC_Shipping_Zones::get_zones() ) > 0;
-
-		$groups = array(
-			'billing' => __( 'Billing address', 'souq' ),
-		);
-
-		if ( $shipping_enabled ) {
-			$groups['shipping'] = __( 'Shipping address', 'souq' );
+		if ( $shipping_first ) {
+			$groups = array(
+				'shipping' => array(
+					'title' => __( 'Shipping details', 'souq' ),
+					'hint'  => __( 'The main checkout form. Customers fill this in for every order that ships.', 'souq' ),
+				),
+				'billing'  => array(
+					'title' => __( 'Billing details', 'souq' ),
+					'hint'  => __( 'Shown only when the customer ticks “Bill to a different address?”. Otherwise billing copies the shipping details, and orders that don’t ship use this form on its own.', 'souq' ),
+				),
+			);
+		} else {
+			$groups = array(
+				'billing' => array(
+					'title' => __( 'Billing details', 'souq' ),
+					'hint'  => __( 'Add a shipping zone under WooCommerce → Settings → Shipping to collect a separate shipping address.', 'souq' ),
+				),
+			);
 		}
 
-		$field_defs = \Souq\Checkout_Customizer::default_fields();
-
-		$field_defs['shipping'] = array();
-		foreach ( $field_defs['billing'] as $field_id => $field_definition ) {
-			if ( in_array( $field_id, array( 'billing_phone', 'billing_email' ), true ) ) {
-				continue;
+		$next_custom = 1;
+		foreach ( $config['fields'] as $group_fields ) {
+			foreach ( array_keys( $group_fields ) as $field_id ) {
+				if ( preg_match( '/^souq_custom_(\d+)$/', $field_id, $match ) ) {
+					$next_custom = max( $next_custom, (int) $match[1] + 1 );
+				}
 			}
-			$shipping_field_id = preg_replace( '/^billing_/', 'shipping_', $field_id );
-			$field_defs['shipping'][ $shipping_field_id ] = $field_definition;
 		}
-
-		$deleted_fields = $this->sanitize_deleted_checkout_fields( $deleted_fields );
 
 		$just_saved = isset( $_GET['souq-saved'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display flag only.
 		?>
@@ -692,726 +689,322 @@ class Admin {
 			<?php if ( $just_saved ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Checkout form saved.', 'souq' ); ?></p></div>
 			<?php endif; ?>
-			<p><?php esc_html_e( 'Choose which fields to collect on checkout, mark them required or optional, and set their order. Drag to reorder. Country restrictions are managed under WooCommerce &rarr; Settings &rarr; General.', 'souq' ); ?></p>
+			<p><?php esc_html_e( 'Choose which fields customers fill in at checkout, rename them, mark them required, and drag to reorder. Removed WooCommerce fields wait below each list so you can add them back. Country restrictions are managed under WooCommerce → Settings → General.', 'souq' ); ?></p>
 			<div class="notice <?php echo esc_attr( $checkout_status['ok'] ? 'notice-info' : 'notice-warning' ); ?>">
-					<p><?php echo esc_html( $checkout_status['message'] ); ?></p>
-					<p><?php echo $checkout_status['action']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+				<p><?php echo esc_html( $checkout_status['message'] ); ?></p>
+				<p><?php echo wp_kses_post( $checkout_status['action'] ); ?></p>
 			</div>
 
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="souq-builder" data-next-custom="<?php echo esc_attr( $next_custom ); ?>">
 				<input type="hidden" name="action" value="souq_save_checkout" />
 				<?php wp_nonce_field( 'souq_checkout_save', 'souq_checkout_nonce' ); ?>
-				<?php foreach ( $deleted_fields as $deleted_field_id ) : ?>
-					<input type="hidden" name="souq_checkout_deleted[]" value="<?php echo esc_attr( $deleted_field_id ); ?>" />
-				<?php endforeach; ?>
 
-				<?php foreach ( $groups as $group => $group_label ) : ?>
-					<?php
-					$group_defs = isset( $field_defs[ $group ] ) ? $field_defs[ $group ] : array();
-					$group_cfg  = isset( $fields[ $group ] ) ? $fields[ $group ] : array();
-					$all_fields = array_merge( $group_defs, $group_cfg );
-						$field_orders = array();
-						foreach ( $all_fields as $field_id => $definition ) {
-							$field_orders[ $field_id ] = isset( $group_cfg[ $field_id ]['order'] )
-								? (int) $group_cfg[ $field_id ]['order']
-								: ( isset( $definition['order'] ) ? (int) $definition['order'] : 999 );
-						}
-						asort( $field_orders, SORT_NUMERIC );
-						$sorted_fields = array();
-						foreach ( array_keys( $field_orders ) as $field_id ) {
-							$sorted_fields[ $field_id ] = $all_fields[ $field_id ];
-						}
-						$all_fields = $sorted_fields;
-					if ( empty( $all_fields ) ) {
-						continue;
-					}
-					?>
-				<div class="souq-field-section souq-field-section--shipping" data-group="<?php echo esc_attr( $group ); ?>">
-					<h2 class="souq-field-section__title"><?php echo esc_html( $group_label ); ?></h2>
-					<div class="souq-field-list" data-group="<?php echo esc_attr( $group ); ?>">
-							<input type="hidden" name="souq_checkout[<?php echo esc_attr( $group ); ?>][_souq_group]" value="1" />
-							<?php foreach ( $all_fields as $field_id => $def ) :
-									// Skip internal config keys that are not real checkout fields
-									// (e.g. _mirror_billing flag, _souq_group marker).
-									if ( '_mirror_billing' === $field_id || '_souq_group' === $field_id ) {
+				<?php $same_as_shipping = $shipping_first && \Souq\Checkout_Customizer::billing_same_as_shipping( $config ); ?>
+				<?php foreach ( $groups as $group => $group_info ) : ?>
+					<?php $rows = $this->get_builder_rows( $group, $config ); ?>
+					<?php if ( 'billing' === $group && $shipping_first ) : ?>
+						<div class="souq-builder-sync">
+							<label class="souq-builder-sync__toggle">
+								<input type="checkbox" id="souq-billing-same" name="souq_checkout_billing_same" value="1"<?php checked( $same_as_shipping ); ?> aria-describedby="souq-billing-same-hint" />
+								<span><?php esc_html_e( 'Keep billing fields same as shipping', 'souq' ); ?></span>
+							</label>
+							<p id="souq-billing-same-hint" class="souq-builder-sync__hint"><?php esc_html_e( 'Every change to the shipping fields (labels, required, order, removed and custom fields) is copied to billing. Untick to edit billing on its own, starting from the copy.', 'souq' ); ?></p>
+						</div>
+					<?php endif; ?>
+					<section class="souq-field-section<?php echo ( 'billing' === $group && $same_as_shipping ) ? ' souq-field-section--mirrored' : ''; ?>" data-group="<?php echo esc_attr( $group ); ?>">
+						<header class="souq-field-section__header">
+							<h2 class="souq-field-section__title"><?php echo esc_html( $group_info['title'] ); ?></h2>
+							<p class="souq-field-section__hint"><?php echo esc_html( $group_info['hint'] ); ?></p>
+							<?php if ( 'billing' === $group && $shipping_first ) : ?>
+								<p class="souq-field-section__mirror-note"><span class="dashicons dashicons-admin-links" aria-hidden="true"></span> <?php esc_html_e( 'Copied from shipping. Edit the shipping fields above, or untick “Keep billing fields same as shipping” to edit these.', 'souq' ); ?></p>
+							<?php endif; ?>
+						</header>
+
+						<div class="souq-field-section__body"<?php echo ( 'billing' === $group && $same_as_shipping ) ? ' inert' : ''; ?>>
+						<div class="souq-field-list" data-group="<?php echo esc_attr( $group ); ?>">
+							<?php
+							foreach ( $rows as $row ) {
+								$this->render_builder_row( $group, $row );
+							}
+							?>
+						</div>
+
+						<?php $has_removed = (bool) array_filter( wp_list_pluck( $rows, 'removed' ) ); ?>
+						<div class="souq-field-tray" data-group="<?php echo esc_attr( $group ); ?>"<?php echo $has_removed ? '' : ' hidden'; ?>>
+							<p class="souq-field-tray__label"><?php esc_html_e( 'Removed WooCommerce fields', 'souq' ); ?></p>
+							<p class="souq-field-tray__hint"><?php esc_html_e( 'Not on the checkout. Click one to add it back.', 'souq' ); ?></p>
+							<div class="souq-field-tray__pills">
+								<?php foreach ( $rows as $row ) : ?>
+									<?php
+									if ( ! $row['builtin'] || $row['locked'] ) {
 										continue;
 									}
-
-								// Skip fields the merchant has deleted.
-								if ( $this->is_checkout_field_deleted( $field_id, $group, $deleted_fields ) ) {
-									continue;
-								}
-								$cfg = isset( $group_cfg[ $field_id ] ) ? $group_cfg[ $field_id ] : array();
-
-								$is_builtin = isset( $group_defs[ $field_id ] );
-								$enabled = ! array_key_exists( 'enabled', $cfg ) || ! empty( $cfg['enabled'] ) ? ' checked="checked"' : '';
-								$order   = isset( $cfg['order'] ) ? $cfg['order'] : ( isset( $def['order'] ) ? $def['order'] : 999 );
-								// Country and district are always kept: WooCommerce needs them
-								// to match shipping zones (it already handles single-country stores).
-								$field_locked = in_array( $field_id, array( 'billing_state', 'shipping_state', 'billing_country', 'shipping_country' ), true );
-									$label   = isset( $cfg['label'] ) ? $cfg['label'] : ( isset( $def['label'] ) ? $def['label'] : $field_id );
-									$ph      = isset( $cfg['placeholder'] ) ? $cfg['placeholder'] : ( isset( $def['placeholder'] ) ? $def['placeholder'] : '' );
-									$type    = isset( $cfg['type'] ) ? $cfg['type'] : ( isset( $def['type'] ) ? $def['type'] : 'text' );
-									$req     = array_key_exists( 'required', $cfg ) ? ( ! empty( $cfg['required'] ) ? ' checked="checked"' : '' ) : ( ! empty( $def['required'] ) ? ' checked="checked"' : '' );
-						$is_disabled = ( ! $is_builtin && array_key_exists( 'enabled', $cfg ) && empty( $cfg['enabled'] ) ) || $field_locked;
-						?>
-						<div class="souq-field-item<?php echo $is_disabled ? ' souq-field-item--disabled' : ''; ?>" data-field-id="<?php echo esc_attr( $field_id ); ?>" data-group="<?php echo esc_attr( $group ); ?>"<?php echo $is_builtin ? ' data-builtin="1"' : ''; ?>>
-							<div class="souq-field-item__handle" aria-label="<?php echo esc_attr__( 'Reorder field', 'souq' ); ?>" role="button" tabindex="0">
-								<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-									<circle cx="3" cy="4" r="1" fill="currentColor"/>
-									<circle cx="3" cy="8" r="1" fill="currentColor"/>
-									<circle cx="3" cy="12" r="1" fill="currentColor"/>
-									<circle cx="9" cy="4" r="1" fill="currentColor"/>
-									<circle cx="9" cy="8" r="1" fill="currentColor"/>
-									<circle cx="9" cy="12" r="1" fill="currentColor"/>
-								</svg>
-							</div>
-
-									<div class="souq-field-item__main">
-										<div class="souq-field-item__label">
-											<span class="souq-field-item__name"><?php echo esc_html( $label ); ?></span>
-											<span class="souq-field-item__id"><?php echo esc_html( $field_id ); ?></span>
-										</div>
-
-										<div class="souq-field-item__controls">
-											<label class="souq-field-item__control">
-												<span class="souq-field-item__control-label"><?php esc_html_e( 'Label', 'souq' ); ?></span>
-												<input type="text" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][label]" value="<?php echo esc_attr( $label ); ?>"<?php echo $is_disabled ? ' disabled' : ''; ?> />
-											</label>
-
-											<label class="souq-field-item__control">
-												<span class="souq-field-item__control-label"><?php esc_html_e( 'Placeholder', 'souq' ); ?></span>
-												<input type="text" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][placeholder]" value="<?php echo esc_attr( $ph ); ?>"<?php echo $is_disabled ? ' disabled' : ''; ?> />
-											</label>
-
-											<label class="souq-field-item__control souq-field-item--control-compact">
-												<span class="souq-field-item__control-label"><?php esc_html_e( 'Type', 'souq' ); ?></span>
-												<select name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][type]"<?php echo $is_disabled ? ' disabled' : ''; ?>>
-													<option value="text"<?php echo $type === 'text' ? ' selected' : ''; ?>><?php esc_html_e( 'Text', 'souq' ); ?></option>
-													<option value="email"<?php echo $type === 'email' ? ' selected' : ''; ?>><?php esc_html_e( 'Email', 'souq' ); ?></option>
-													<option value="tel"<?php echo $type === 'tel' ? ' selected' : ''; ?>><?php esc_html_e( 'Phone', 'souq' ); ?></option>
-													<option value="textarea"<?php echo $type === 'textarea' ? ' selected' : ''; ?>><?php esc_html_e( 'Textarea', 'souq' ); ?></option>
-													<?php if ( $is_builtin ) : ?>
-														<option value="country"<?php echo $type === 'country' ? ' selected' : ''; ?>><?php esc_html_e( 'Country', 'souq' ); ?></option>
-														<option value="state"<?php echo $type === 'state' ? ' selected' : ''; ?>><?php esc_html_e( 'District / State', 'souq' ); ?></option>
-													<?php endif; ?>
-													<option value="checkbox"<?php echo $type === 'checkbox' ? ' selected' : ''; ?>><?php esc_html_e( 'Checkbox', 'souq' ); ?></option>
-												</select>
-											</label>
-
-											<label class="souq-field-item__control souq-field-item--control-compact">
-												<input type="hidden" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][required]" value="0"<?php echo $is_disabled ? ' disabled' : ''; ?> />
-												<input type="checkbox" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][required]" value="1"<?php echo $req; echo $is_disabled ? ' disabled' : ''; ?> />
-												<span><?php esc_html_e( 'Required', 'souq' ); ?></span>
-											</label>
-
-											<?php if ( ! $is_builtin ) : ?>
-				<label class="souq-field-item__control souq-field-item--control-compact souq-field-item__enabled-control">
-					<input type="checkbox" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][enabled]" value="1"<?php echo $enabled; ?> />
-					<span><?php esc_html_e( 'Enabled', 'souq' ); ?></span>
-				</label>
-											<?php endif; ?>
-
-											<?php if ( ! $field_locked ) : ?>
-				<button type="button" class="souq-field-item__delete" aria-label="<?php echo esc_attr__( 'Delete field', 'souq' ); ?>">&times;</button>
-											<?php endif; ?>
-				<input type="hidden" name="souq_checkout[<?php echo esc_attr( $group ); ?>][<?php echo esc_attr( $field_id ); ?>][order]" value="<?php echo esc_attr( $order ); ?>" />
-										</div>
-									</div>
-								</div>
-							<?php endforeach; ?>
-						</div>
-						<?php
-						$restore_fields = array_intersect_key( $group_defs, array_flip( $deleted_fields ) );
-						if ( ! empty( $restore_fields ) ) :
-							?>
-							<div class="souq-field-restore-list" aria-label="<?php echo esc_attr__( 'Add a built-in checkout field', 'souq' ); ?>">
-								<span class="souq-field-restore-list__label"><?php esc_html_e( 'Available built-in fields', 'souq' ); ?></span>
-								<?php foreach ( $restore_fields as $restore_field_id => $restore_def ) :
-									$restore_cfg = isset( $group_cfg[ $restore_field_id ] ) ? $group_cfg[ $restore_field_id ] : array();
-									$restore_label = isset( $restore_cfg['label'] ) ? $restore_cfg['label'] : $restore_def['label'];
-									$restore_placeholder = isset( $restore_cfg['placeholder'] ) ? $restore_cfg['placeholder'] : $restore_def['placeholder'];
-									$restore_type = isset( $restore_cfg['type'] ) ? $restore_cfg['type'] : $restore_def['type'];
-									$restore_required = array_key_exists( 'required', $restore_cfg ) ? ! empty( $restore_cfg['required'] ) : ! empty( $restore_def['required'] );
-																		?>
-									<button type="button" class="souq-field-restore" data-field-id="<?php echo esc_attr( $restore_field_id ); ?>" data-group="<?php echo esc_attr( $group ); ?>" data-label="<?php echo esc_attr( $restore_label ); ?>" data-placeholder="<?php echo esc_attr( $restore_placeholder ); ?>" data-type="<?php echo esc_attr( $restore_type ); ?>" data-required="<?php echo $restore_required ? '1' : '0'; ?>">
-										<span class="souq-field-restore__plus" aria-hidden="true">+</span>
-											<span class="souq-field-restore__label"><?php echo esc_html( $restore_label ); ?></span>
+									?>
+									<button type="button" class="souq-field-pill" data-field-id="<?php echo esc_attr( $row['id'] ); ?>"<?php echo $row['removed'] ? '' : ' hidden'; ?>>
+										<span class="souq-field-pill__plus" aria-hidden="true">+</span>
+										<span class="souq-field-pill__label"><?php echo esc_html( $row['label'] ); ?></span>
+										<span class="screen-reader-text"><?php esc_html_e( '(add back to checkout)', 'souq' ); ?></span>
 									</button>
 								<?php endforeach; ?>
 							</div>
-						<?php endif; ?>
-						<button type="button" class="souq-btn souq-btn--ghost souq-field-add" data-group="<?php echo esc_attr( $group ); ?>">
-							<span>+</span> <?php esc_html_e( 'Add field', 'souq' ); ?>
+						</div>
+
+						<button type="button" class="souq-field-add" data-group="<?php echo esc_attr( $group ); ?>">
+							<span aria-hidden="true">+</span> <?php esc_html_e( 'Add custom field', 'souq' ); ?>
 						</button>
-					</div>
+						</div>
+					</section>
 				<?php endforeach; ?>
 
 				<?php submit_button( __( 'Save checkout form', 'souq' ), 'primary', 'souq_checkout_save' ); ?>
 			</form>
 
-			<script id="souq-field-item-template" type="text/html">
-				<div class="souq-field-item" data-field-id="{{field_id}}" data-group="{{group}}">
-					<div class="souq-field-item__handle" aria-label="<?php echo esc_attr__( 'Reorder field', 'souq' ); ?>" role="button" tabindex="0">
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-							<circle cx="3" cy="4" r="1" fill="currentColor"/>
-							<circle cx="3" cy="8" r="1" fill="currentColor"/>
-							<circle cx="3" cy="12" r="1" fill="currentColor"/>
-							<circle cx="9" cy="4" r="1" fill="currentColor"/>
-							<circle cx="9" cy="8" r="1" fill="currentColor"/>
-							<circle cx="9" cy="12" r="1" fill="currentColor"/>
-						</svg>
-					</div>
-					<div class="souq-field-item__main">
-						<div class="souq-field-item__label">
-							<span class="souq-field-item__name">{{label}}</span>
-							<span class="souq-field-item__id">{{field_id}}</span>
-						</div>
-						<div class="souq-field-item__controls">
-							<label class="souq-field-item__control">
-								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Label', 'souq' ); ?></span>
-								<input type="text" name="souq_checkout[{{group}}][{{field_id}}][label]" value="{{label}}" />
-							</label>
-							<label class="souq-field-item__control">
-								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Placeholder', 'souq' ); ?></span>
-								<input type="text" name="souq_checkout[{{group}}][{{field_id}}][placeholder]" value="{{placeholder}}" />
-							</label>
-							<label class="souq-field-item__control souq-field-item--control-compact">
-								<span class="souq-field-item__control-label"><?php echo esc_html__( 'Type', 'souq' ); ?></span>
-								<select name="souq_checkout[{{group}}][{{field_id}}][type]">
-									<option value="text"><?php echo esc_html__( 'Text', 'souq' ); ?></option>
-									<option value="email"><?php echo esc_html__( 'Email', 'souq' ); ?></option>
-									<option value="tel"><?php echo esc_html__( 'Phone', 'souq' ); ?></option>
-									<option value="textarea"><?php echo esc_html__( 'Textarea', 'souq' ); ?></option>
-									<option value="checkbox"><?php echo esc_html__( 'Checkbox', 'souq' ); ?></option>
-								</select>
-							</label>
-							<label class="souq-field-item__control souq-field-item--control-compact">
-								<input type="hidden" name="souq_checkout[{{group}}][{{field_id}}][required]" value="0" />
-								<input type="checkbox" name="souq_checkout[{{group}}][{{field_id}}][required]" value="1" />
-								<span><?php echo esc_html__( 'Required', 'souq' ); ?></span>
-							</label>
-							<label class="souq-field-item__control souq-field-item--control-compact souq-field-item__enabled-control">
-								<input type="checkbox" name="souq_checkout[{{group}}][{{field_id}}][enabled]" value="1" checked="checked" />
-								<span><?php echo esc_html__( 'Enabled', 'souq' ); ?></span>
-							</label>
-							<button type="button" class="souq-field-item__delete" aria-label="<?php echo esc_attr__( 'Delete field', 'souq' ); ?>">&times;</button>
-			<input type="hidden" name="souq_checkout[{{group}}][{{field_id}}][order]" value="{{order}}" />
-						</div>
-					</div>
-				</div>
-			</script>
-
-			<script>
-			( function () {
-				/**
-				 * Escape a value for the HTML template (used in both text and
-				 * attribute positions), so a label like `x" onfocus="…` stays text.
-				 */
-				function escHtml( value ) {
-					return String( null == value ? '' : value )
-						.replace( /&/g, '&amp;' )
-						.replace( /</g, '&lt;' )
-						.replace( />/g, '&gt;' )
-						.replace( /"/g, '&quot;' )
-						.replace( /'/g, '&#39;' );
-				}
-
-				/**
-				 * Fill the field-row template. Function replacements avoid
-				 * String.replace treating "$&" etc. inside a label specially.
-				 */
-				function fillTemplate( template, values ) {
-					return template.replace( /\{\{(field_id|group|label|placeholder|order)\}\}/g, function ( match, key ) {
-						return escHtml( values[ key ] );
-					} );
-				}
-
-				var nextCustom = 1;
-				document.querySelectorAll( '.souq-field-item[data-field-id^="souq_custom_"]' ).forEach( function ( item ) {
-					var match = item.getAttribute( 'data-field-id' ).match( /^souq_custom_(\d+)$/ );
-					if ( match ) {
-						nextCustom = Math.max( nextCustom, parseInt( match[1], 10 ) + 1 );
-					}
-				} );
-				var dragSrc = null;
-
-				function syncItem( item ) {
-					var enabledInput = item.querySelector( 'input[name$="[enabled]"]' );
-					var disabledClass = 'souq-field-item--disabled';
-					// Built-in fields have no 'enabled' checkbox — they're always on.
-					var isDisabled = enabledInput ? ! enabledInput.checked : false;
-					item.classList.toggle( disabledClass, isDisabled );
-				}
-
-				document.querySelectorAll( '.souq-field-item' ).forEach( syncItem );
-
-				// Drag and drop reordering — only from the circular handle, so
-				// text selection inside inputs is not interrupted.
-				function initDrag( handle ) {
-					var item = handle.closest( '.souq-field-item' );
-					var list = handle.closest( '.souq-field-list' );
-					if ( ! item || ! list ) {
-						return;
-					}
-
-					var startY = 0;
-					var isDragging = false;
-
-					function onMouseDown( e ) {
-						if ( e.button !== 0 ) {
-							return;
-						}
-						startY = e.clientY;
-						isDragging = false;
-
-						document.addEventListener( 'mousemove', onMouseMove );
-						document.addEventListener( 'mouseup', onMouseUp );
-						document.addEventListener( 'selectstart', preventSelect, { passive: false } );
-
-						item.classList.add( 'souq-field-item--dragging' );
-						e.preventDefault();
-						e.stopPropagation();
-					}
-
-					function onMouseMove( e ) {
-						if ( ! isDragging && Math.abs( e.clientY - startY ) < 5 ) {
-							return;
-						}
-						isDragging = true;
-
-						var items = Array.from( list.querySelectorAll( '.souq-field-item:not(.souq-field-item--dragging)' ) );
-
-						items.forEach( function ( el ) {
-							el.classList.remove( 'souq-field-item--drag-over' );
-						} );
-
-						var target = null;
-						items.forEach( function ( el ) {
-							var rect = el.getBoundingClientRect();
-							if ( e.clientY > rect.top && e.clientY < rect.bottom ) {
-								target = el;
-							}
-						} );
-
-						if ( target && target !== item ) {
-							if ( e.clientY > startY ) {
-								target.parentNode.insertBefore( item, target.nextSibling );
-							} else {
-								target.parentNode.insertBefore( item, target );
-							}
-						}
-					}
-
-					function onMouseUp() {
-						document.removeEventListener( 'mousemove', onMouseMove );
-						document.removeEventListener( 'mouseup', onMouseUp );
-						document.removeEventListener( 'selectstart', preventSelect );
-
-						item.classList.remove( 'souq-field-item--dragging' );
-						document.querySelectorAll( '.souq-field-item--drag-over' ).forEach( function ( el ) {
-							el.classList.remove( 'souq-field-item--drag-over' );
-						} );
-
-						if ( isDragging ) {
-							renumberOrders( list );
-						}
-						isDragging = false;
-					}
-
-					function preventSelect( e ) {
-						e.preventDefault();
-					}
-
-					handle.addEventListener( 'mousedown', onMouseDown );
-				}
-
-				document.querySelectorAll( '.souq-field-item__handle' ).forEach( initDrag );
-
-				// Add drag handle initialization for dynamically added fields.
-				var addFieldObserver = new MutationObserver( function ( mutations ) {
-					mutations.forEach( function ( mutation ) {
-						mutation.addedNodes.forEach( function ( node ) {
-							if ( node.nodeType === 1 ) {
-								node.querySelectorAll( '.souq-field-item__handle' ).forEach( initDrag );
-								if ( node.classList && node.classList.contains( 'souq-field-item__handle' ) ) {
-									initDrag( node );
-								}
-							}
-						} );
-					} );
-				} );
-
-				var wrapper = document.querySelector( '.souq-admin-checkout' );
-				if ( wrapper ) {
-					addFieldObserver.observe( wrapper, { childList: true, subtree: true } );
-				}
-
-				/**
-				 * Renumber the order inputs on each field row after a drag reorder
-				 * so the saved order matches the visual order.
-				 */
-				function renumberOrders( list ) {
-					var items = Array.from( list.querySelectorAll( '.souq-field-item' ) );
-					items.forEach( function ( item, index ) {
-						var orderInput = item.querySelector( 'input[name$="[order]"]' );
-						if ( orderInput ) {
-							orderInput.value = ( index + 1 ) * 10;
-						}
-					} );
-				}
-
-				/**
-				 * Render a removed built-in field as a capsule pill immediately,
-				 * so it shows up as "removed" the moment it is deleted, not only
-				 * after a save + reload.
-				 */
-				function renderPill( fieldId, group, label, placeholder, type, required ) {
-					var section = document.querySelector( '.souq-field-section[data-group="' + group + '"]' );
-					if ( ! section ) {
-						return;
-					}
-					var list = section.querySelector( '.souq-field-restore-list' );
-					if ( ! list ) {
-						list = document.createElement( 'div' );
-						list.className = 'souq-field-restore-list';
-						list.setAttribute( 'aria-label', 'Add a built-in checkout field' );
-						var listLabel = document.createElement( 'span' );
-						listLabel.className = 'souq-field-restore-list__label';
-						listLabel.textContent = 'Available built-in fields';
-						list.appendChild( listLabel );
-						var addBtn = section.querySelector( '.souq-field-add' );
-						if ( addBtn && addBtn.parentNode ) {
-							addBtn.parentNode.insertBefore( list, addBtn );
-						} else {
-							section.appendChild( list );
-						}
-					}
-					// Avoid duplicate pills for the same field.
-					if ( list.querySelector( '.souq-field-restore[data-field-id="' + fieldId + '"][data-group="' + group + '"]' ) ) {
-						return;
-					}
-					var btn = document.createElement( 'button' );
-					btn.type = 'button';
-					btn.className = 'souq-field-restore';
-					btn.setAttribute( 'data-field-id', fieldId );
-					btn.setAttribute( 'data-group', group );
-					btn.setAttribute( 'data-label', label || '' );
-					btn.setAttribute( 'data-placeholder', placeholder || '' );
-					btn.setAttribute( 'data-type', type || 'text' );
-					btn.setAttribute( 'data-required', required ? '1' : '0' );
-					var plus = document.createElement( 'span' );
-					plus.className = 'souq-field-restore__plus';
-					plus.setAttribute( 'aria-hidden', 'true' );
-					plus.textContent = '+';
-					var pillLabel = document.createElement( 'span' );
-					pillLabel.className = 'souq-field-restore__label';
-					pillLabel.textContent = label || '';
-					btn.appendChild( plus );
-					btn.appendChild( pillLabel );
-					list.appendChild( btn );
-				}
-
-				// Toggle enabled/disabled.
-				document.addEventListener( 'change', function ( e ) {
-					if ( e.target && e.target.name && e.target.name.indexOf( '][enabled]' ) !== -1 ) {
-						syncItem( e.target.closest( '.souq-field-item' ) );
-					}
-				} );
-				
-				
-				/**
-				 * Enable/disable every shipping field item based on the mirror
-				 * billing checkbox state. Called on change and on page load.
-				 */
-				
-				
-
-				// Delete field (track it so default fields stay deleted on reload).
-				document.addEventListener( 'click', function ( e ) {
-					if ( e.target && e.target.classList.contains( 'souq-field-item__delete' ) ) {
-						var item = e.target.closest( '.souq-field-item' );
-						if ( item ) {
-							var fieldId = item.getAttribute( 'data-field-id' );
-							var group = item.getAttribute( 'data-group' ) || '';
-							var deletedId = item.getAttribute( 'data-builtin' ) === '1' ? fieldId : group + ':' + fieldId;
-							// Track the deletion in every deleted-fields hidden
-							// input (PHP renders one per deleted field).
-							if ( fieldId ) {
-								var hiddens = document.querySelectorAll( 'input[name="souq_checkout_deleted[]"]' );
-								if ( hiddens.length === 0 ) {
-									var form = document.querySelector( 'form[method="post"]' );
-									if ( form ) {
-										var created = document.createElement( 'input' );
-										created.type = 'hidden';
-										created.name = 'souq_checkout_deleted[]';
-										created.value = deletedId;
-										form.appendChild( created );
-										hiddens = document.querySelectorAll( 'input[name="souq_checkout_deleted[]"]' );
-									}
-								}
-								hiddens.forEach( function ( hidden ) {
-									var existing = hidden.value.split( ',' ).filter( Boolean );
-									if ( existing.indexOf( deletedId ) === -1 ) {
-										existing.push( deletedId );
-									}
-									hidden.value = existing.join( ',' );
-								} );
-							}
-							// Show the removed field as a pill right away (built-in fields only).
-							if ( item.getAttribute( 'data-builtin' ) === '1' ) {
-								var nameEl = item.querySelector( '.souq-field-item__name' );
-								var label = nameEl ? nameEl.textContent.trim() : fieldId;
-								var placeholderInput = item.querySelector( 'input[name$="[placeholder]"]' );
-								var placeholder = placeholderInput ? placeholderInput.value : '';
-								var typeSelect = item.querySelector( 'select[name$="[type]"]' );
-								var type = typeSelect ? typeSelect.value : 'text';
-								var requiredInput = item.querySelector( 'input[type="checkbox"][name$="[required]"]' );
-								renderPill( fieldId, group, label, placeholder, type, requiredInput && requiredInput.checked );
-							}
-							item.remove();
-
-						}
-					}
-						// Restore a deleted built-in field (pill button).
-						// Use closest() so clicks land even on the plus icon or
-						// label span inside the pill button.
-						var pillBtn = e.target && e.target.closest( '.souq-field-restore' );
-						if ( pillBtn ) {
-							var btn = pillBtn;
-							var fieldId = btn.getAttribute( 'data-field-id' );
-							var group = btn.getAttribute( 'data-group' );
-							if ( ! fieldId || ! group ) {
-								return;
-							}
-							// Remove from the deleted-fields hidden inputs.
-							document.querySelectorAll( 'input[name="souq_checkout_deleted[]"]' ).forEach( function ( hidden ) {
-								var existing = hidden.value.split( ',' ).filter( Boolean );
-								var idx = existing.indexOf( fieldId );
-								if ( idx !== -1 ) {
-									existing.splice( idx, 1 );
-								}
-								hidden.value = existing.join( ',' );
-							} );
-							// Remove the pill itself.
-							btn.remove();
-							// Re-insert the field into the field list.
-							var section = document.querySelector( '.souq-field-section[data-group="' + group.replace( /[^a-z_]/gi, '' ) + '"]' );
-							if ( ! section ) {
-								return;
-							}
-							var list = section.querySelector( '.souq-field-list' );
-							var template = document.getElementById( 'souq-field-item-template' );
-							if ( ! list || ! template ) {
-								return;
-							}
-							var orderInput = list.querySelector( 'input[name$="[order]"]:last-of-type' );
-							var order = orderInput ? parseInt( orderInput.value, 10 ) + 10 : 999;
-							var html = fillTemplate( template.innerHTML, {
-								field_id: fieldId,
-								group: group,
-								label: btn.getAttribute( 'data-label' ) || '',
-								placeholder: btn.getAttribute( 'data-placeholder' ) || '',
-								order: order
-							} );
-							var div = document.createElement( 'div' );
-							div.innerHTML = html;
-							var item = div.firstElementChild;
-							// Mark it as built-in so it never gets an 'enabled' checkbox.
-							item.setAttribute( 'data-builtin', '1' );
-							var requiredInput = item.querySelector( 'input[type="checkbox"][name$="[required]"]' );
-							if ( requiredInput ) {
-								requiredInput.checked = '1' === btn.getAttribute( 'data-required' );
-							}
-							list.insertBefore( item, list.querySelector( '.souq-field-add' ) );
-							syncItem( item );
-						}
-				} );
-				// Add new custom field.
-				document.addEventListener( 'click', function ( e ) {
-					var addBtn = e.target.closest( '.souq-field-add' );
-					if ( ! addBtn ) {
-						return;
-					}
-					var group = addBtn.getAttribute( 'data-group' );
-					var list = addBtn.closest( '.souq-field-section' ).querySelector( '.souq-field-list' );
-					var template = document.getElementById( 'souq-field-item-template' );
-					if ( ! template || ! list ) {
-						return;
-					}
-					var fieldId = 'souq_custom_' + nextCustom++;
-					var html = fillTemplate( template.innerHTML, {
-						field_id: fieldId,
-						group: group,
-						label: 'New field',
-						placeholder: '',
-						order: '999'
-					} );
-					var div = document.createElement( 'div' );
-					div.innerHTML = html;
-					addBtn.parentNode.insertBefore( div.firstElementChild, addBtn );
-					syncItem( div.firstElementChild );
-				} );
-			} )();
-			</script>
+			<template id="souq-field-row-template">
+				<?php
+				$this->render_builder_row(
+					'__group__',
+					array(
+						'id'          => '__id__',
+						'label'       => __( 'New field', 'souq' ),
+						'placeholder' => '',
+						'type'        => 'text',
+						'required'    => false,
+						'order'       => 999,
+						'enabled'     => true,
+						'builtin'     => false,
+						'locked'      => false,
+						'removed'     => false,
+					)
+				);
+				?>
+			</template>
 		</div>
 		<?php
 	}
 
 	/**
-	 * Check whether a field was deleted, with legacy unscoped ID support.
+	 * Rows for one builder group: built-in fields (removed ones included)
+	 * and the group's custom fields, sorted by saved order.
 	 *
-	 * @param string $field_id     Field ID.
-	 * @param string $group        Checkout group.
-	 * @param array  $deleted_ids  Deleted field IDs.
-	 * @return bool
+	 * @param string $group  billing|shipping.
+	 * @param array  $config Config from Checkout_Customizer::get_config().
+	 * @return array[]
 	 */
-	private function is_checkout_field_deleted( $field_id, $group, $deleted_ids ) {
-		$deleted_ids = (array) $deleted_ids;
-		return in_array( $field_id, $deleted_ids, true )
-			|| in_array( $group . ':' . $field_id, $deleted_ids, true );
+	private function get_builder_rows( $group, $config ) {
+		$rows      = array();
+		$group_cfg = $config['fields'][ $group ] ?? array();
+
+		foreach ( \Souq\Checkout_Customizer::default_fields()[ $group ] as $field_id => $definition ) {
+			$cfg    = isset( $group_cfg[ $field_id ] ) && is_array( $group_cfg[ $field_id ] ) ? $group_cfg[ $field_id ] : array();
+			$locked = \Souq\Checkout_Customizer::is_locked_field( $field_id );
+			$rows[] = array(
+				'id'          => $field_id,
+				'label'       => isset( $cfg['label'] ) && '' !== $cfg['label'] ? $cfg['label'] : $definition['label'],
+				'placeholder' => $cfg['placeholder'] ?? $definition['placeholder'],
+				'type'        => \Souq\Checkout_Customizer::sanitize_field_type( $field_id, $cfg['type'] ?? $definition['type'] ),
+				'required'    => $locked ? true : ( array_key_exists( 'required', $cfg ) ? (bool) $cfg['required'] : (bool) $definition['required'] ),
+				'order'       => (int) ( $cfg['order'] ?? $definition['order'] ),
+				'enabled'     => true,
+				'builtin'     => true,
+				'locked'      => $locked,
+				'removed'     => in_array( $field_id, $config['deleted_fields'], true ),
+			);
+		}
+
+		foreach ( $group_cfg as $field_id => $cfg ) {
+			if ( ! \Souq\Checkout_Customizer::is_custom_id( $field_id ) || ! is_array( $cfg ) ) {
+				continue;
+			}
+			$rows[] = array(
+				'id'          => $field_id,
+				'label'       => isset( $cfg['label'] ) && '' !== $cfg['label'] ? $cfg['label'] : __( 'New field', 'souq' ),
+				'placeholder' => $cfg['placeholder'] ?? '',
+				'type'        => \Souq\Checkout_Customizer::sanitize_field_type( $field_id, $cfg['type'] ?? 'text' ),
+				'required'    => ! empty( $cfg['required'] ),
+				'order'       => (int) ( $cfg['order'] ?? 999 ),
+				'enabled'     => ! empty( $cfg['enabled'] ),
+				'builtin'     => false,
+				'locked'      => false,
+				'removed'     => false,
+			);
+		}
+
+		usort(
+			$rows,
+			static function ( $a, $b ) {
+				return $a['order'] <=> $b['order'];
+			}
+		);
+
+		return $rows;
 	}
 
 	/**
-	 * Sanitize the list of deleted checkout field IDs.
+	 * Render one builder row.
 	 *
-	 * @param array $deleted Posted deleted field IDs.
-	 * @return array
+	 * @param string $group billing|shipping (or a template token).
+	 * @param array  $row   Row from get_builder_rows().
+	 */
+	private function render_builder_row( $group, $row ) {
+		$name    = static function ( $prop ) use ( $group, $row ) {
+			return 'souq_checkout[' . $group . '][' . $row['id'] . '][' . $prop . ']';
+		};
+		$classes = array( 'souq-field-item' );
+		if ( $row['locked'] ) {
+			$classes[] = 'souq-field-item--locked';
+		}
+		if ( ! $row['enabled'] ) {
+			$classes[] = 'souq-field-item--disabled';
+		}
+		$type_options = $row['locked']
+			? array( $row['type'] => 'country' === $row['type'] ? __( 'Country', 'souq' ) : __( 'District / State', 'souq' ) )
+			: array(
+				'text'     => __( 'Text', 'souq' ),
+				'email'    => __( 'Email', 'souq' ),
+				'tel'      => __( 'Phone', 'souq' ),
+				'textarea' => __( 'Textarea', 'souq' ),
+				'checkbox' => __( 'Checkbox', 'souq' ),
+			);
+		?>
+		<div class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" data-field-id="<?php echo esc_attr( $row['id'] ); ?>" data-kind="<?php echo esc_attr( $row['builtin'] ? 'builtin' : 'custom' ); ?>"<?php echo $row['removed'] ? ' hidden' : ''; ?>>
+			<button type="button" class="souq-field-item__handle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: field label. */ __( 'Reorder %s (use arrow keys)', 'souq' ), $row['label'] ) ); ?>">
+				<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+					<circle cx="5" cy="4" r="1.1" fill="currentColor"/><circle cx="5" cy="8" r="1.1" fill="currentColor"/><circle cx="5" cy="12" r="1.1" fill="currentColor"/>
+					<circle cx="11" cy="4" r="1.1" fill="currentColor"/><circle cx="11" cy="8" r="1.1" fill="currentColor"/><circle cx="11" cy="12" r="1.1" fill="currentColor"/>
+				</svg>
+			</button>
+
+			<div class="souq-field-item__label">
+				<span class="souq-field-item__name"><?php echo esc_html( $row['label'] ); ?></span>
+				<span class="souq-field-item__meta">
+					<code class="souq-field-item__id"><?php echo esc_html( $row['id'] ); ?></code>
+					<?php if ( $row['locked'] ) : ?>
+						<span class="souq-field-badge souq-field-badge--locked"><?php esc_html_e( 'Always on', 'souq' ); ?></span>
+					<?php elseif ( $row['builtin'] ) : ?>
+						<span class="souq-field-badge"><?php esc_html_e( 'WooCommerce', 'souq' ); ?></span>
+					<?php else : ?>
+						<span class="souq-field-badge souq-field-badge--custom"><?php esc_html_e( 'Custom', 'souq' ); ?></span>
+					<?php endif; ?>
+				</span>
+			</div>
+
+			<div class="souq-field-item__controls">
+				<label class="souq-field-item__control">
+					<span class="souq-field-item__control-label"><?php esc_html_e( 'Label', 'souq' ); ?></span>
+					<input type="text" class="souq-field-item__label-input" name="<?php echo esc_attr( $name( 'label' ) ); ?>" value="<?php echo esc_attr( $row['label'] ); ?>" />
+				</label>
+
+				<label class="souq-field-item__control">
+					<span class="souq-field-item__control-label"><?php esc_html_e( 'Placeholder', 'souq' ); ?></span>
+					<input type="text" name="<?php echo esc_attr( $name( 'placeholder' ) ); ?>" value="<?php echo esc_attr( $row['placeholder'] ); ?>" />
+				</label>
+
+				<label class="souq-field-item__control souq-field-item__control--narrow">
+					<span class="souq-field-item__control-label"><?php esc_html_e( 'Type', 'souq' ); ?></span>
+					<select name="<?php echo esc_attr( $name( 'type' ) ); ?>"<?php disabled( $row['locked'] ); ?>>
+						<?php foreach ( $type_options as $value => $text ) : ?>
+							<option value="<?php echo esc_attr( $value ); ?>"<?php selected( $row['type'], $value ); ?>><?php echo esc_html( $text ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+
+				<label class="souq-field-item__control souq-field-item__control--check">
+					<input type="hidden" name="<?php echo esc_attr( $name( 'required' ) ); ?>" value="0"<?php disabled( $row['locked'] ); ?> />
+					<input type="checkbox" name="<?php echo esc_attr( $name( 'required' ) ); ?>" value="1"<?php checked( $row['required'] ); ?><?php disabled( $row['locked'] ); ?> />
+					<span><?php esc_html_e( 'Required', 'souq' ); ?></span>
+				</label>
+
+				<?php if ( ! $row['builtin'] ) : ?>
+					<label class="souq-field-item__control souq-field-item__control--check">
+						<input type="hidden" name="<?php echo esc_attr( $name( 'enabled' ) ); ?>" value="0" />
+						<input type="checkbox" class="souq-field-item__enabled" name="<?php echo esc_attr( $name( 'enabled' ) ); ?>" value="1"<?php checked( $row['enabled'] ); ?> />
+						<span><?php esc_html_e( 'Enabled', 'souq' ); ?></span>
+					</label>
+				<?php else : ?>
+					<span class="souq-field-item__spacer" aria-hidden="true"></span>
+				<?php endif; ?>
+
+				<input type="hidden" class="souq-field-item__order" name="<?php echo esc_attr( $name( 'order' ) ); ?>" value="<?php echo esc_attr( $row['order'] ); ?>" />
+				<?php if ( $row['builtin'] && ! $row['locked'] ) : ?>
+					<input type="hidden" class="souq-field-item__removed" name="souq_checkout_deleted[]" value="<?php echo esc_attr( $row['id'] ); ?>"<?php disabled( ! $row['removed'] ); ?> />
+				<?php endif; ?>
+
+				<?php if ( $row['locked'] ) : ?>
+					<span class="souq-field-item__lock" title="<?php esc_attr_e( 'WooCommerce needs this field to match shipping zones, so it can’t be removed.', 'souq' ); ?>">
+						<span class="dashicons dashicons-lock" aria-hidden="true"></span>
+						<span class="screen-reader-text"><?php esc_html_e( 'Can’t be removed: needed for shipping zones.', 'souq' ); ?></span>
+					</span>
+				<?php else : ?>
+					<button type="button" class="souq-field-item__delete" aria-label="<?php echo esc_attr( $row['builtin'] ? __( 'Remove from checkout', 'souq' ) : __( 'Delete custom field', 'souq' ) ); ?>" title="<?php echo esc_attr( $row['builtin'] ? __( 'Remove from checkout (you can add it back)', 'souq' ) : __( 'Delete custom field', 'souq' ) ); ?>">&times;</button>
+				<?php endif; ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Sanitize the posted list of removed built-in fields.
+	 *
+	 * @param array $deleted Posted field IDs.
+	 * @return string[]
 	 */
 	private function sanitize_deleted_checkout_fields( $deleted ) {
-		$clean = array();
+		$builtin = \Souq\Checkout_Customizer::builtin_ids();
+		$clean   = array();
 		foreach ( (array) $deleted as $id ) {
-			$id = sanitize_text_field( $id );
-			// The JS stores deleted IDs comma-separated in a single input, so
-			// split on commas to handle both PHP-rendered and JS-managed values.
-			foreach ( explode( ',', $id ) as $part ) {
-				$part = trim( $part );
-				if ( '' !== $part && ! in_array( $part, $clean, true ) ) {
-					$clean[] = $part;
-				}
+			$id = is_string( $id ) ? sanitize_key( $id ) : '';
+			if ( in_array( $id, $builtin, true ) && ! \Souq\Checkout_Customizer::is_locked_field( $id ) ) {
+				$clean[] = $id;
 			}
 		}
-		return array_values( $clean );
+		return array_values( array_unique( $clean ) );
 	}
 
 	/**
-	 * Sanitize and normalize the posted checkout config before saving.
+	 * Sanitize the posted builder rows.
 	 *
-	 * Enforces the constraints required by Souq's shipping system:
-	 *  * State fields remain enabled because WooCommerce shipping zones may use
-	 *    the address region when matching a destination.
-	 *  * Country (billing_country / shipping_country) can only be disabled when
-	 *    shipping is restricted to a single country; otherwise it must remain
-	 *    selectable so WooCommerce can match shipping zones.
-	 *  * Built-in WooCommerce fields are never allowed to drop out of the form:
-	 *    they always remain enabled. Only custom fields the merchant added can
-	 *    be disabled/removed via the 'enabled' checkbox.
+	 * Built-in rows are always posted (removed ones too), so their labels
+	 * survive a remove-and-add-back. A deleted custom field is not posted
+	 * and so disappears.
 	 *
-	 * @param array $fields Posted fields config.
+	 * @param array $posted Posted souq_checkout array.
 	 * @return array
 	 */
-		private function sanitize_checkout_config( $fields, $existing_fields = array() ) {
-			$clean = array();
+	private function sanitize_checkout_config( $posted ) {
+		$clean = array();
 
-			$always_enabled = array( 'billing_state', 'shipping_state', 'billing_country', 'shipping_country' );
-			$state_fields   = array( 'billing_state', 'shipping_state' );
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			$clean[ $group ] = array();
+			if ( empty( $posted[ $group ] ) || ! is_array( $posted[ $group ] ) ) {
+				continue;
+			}
+			$builtin = \Souq\Checkout_Customizer::builtin_ids( $group );
 
-			$builtin_fields = array();
-			$default_fields = \Souq\Checkout_Customizer::default_fields();
-			foreach ( $default_fields as $group => $group_defs ) {
-				if ( is_array( $group_defs ) ) {
-					$builtin_fields = array_merge( $builtin_fields, array_keys( $group_defs ) );
-				}
-			}
-			foreach ( array_keys( $default_fields['billing'] ) as $field_id ) {
-				if ( ! in_array( $field_id, array( 'billing_phone', 'billing_email' ), true ) ) {
-					$builtin_fields[] = preg_replace( '/^billing_/', 'shipping_', $field_id );
-				}
-			}
-			foreach ( array( 'billing', 'shipping' ) as $group ) {
-				if ( ! isset( $fields[ $group ] ) || ! is_array( $fields[ $group ] ) ) {
+			foreach ( $posted[ $group ] as $field_id => $cfg ) {
+				$field_id = sanitize_key( $field_id );
+				$custom   = \Souq\Checkout_Customizer::is_custom_id( $field_id );
+				if ( ! is_array( $cfg ) || ( ! $custom && ! in_array( $field_id, $builtin, true ) ) ) {
 					continue;
 				}
-				foreach ( $fields[ $group ] as $field_id => $cfg ) {
-					if ( ! is_array( $cfg ) ) {
-						continue;
-					}
-					$field_id = sanitize_key( $field_id );
-					if ( '' === $field_id ) {
-						continue;
-					}
-					if ( ! in_array( $field_id, $builtin_fields, true )
-						&& ! preg_match( '/^souq_custom_[0-9]+$/', $field_id ) ) {
-						continue;
-					}
+				$locked = \Souq\Checkout_Customizer::is_locked_field( $field_id );
 
-					$default_cfg = isset( $default_fields[ $group ][ $field_id ] )
-						? $default_fields[ $group ][ $field_id ]
-						: array();
-					if ( empty( $default_cfg ) && 'shipping' === $group ) {
-						$billing_field_id = preg_replace( '/^shipping_/', 'billing_', $field_id );
-						$default_cfg = isset( $default_fields['billing'][ $billing_field_id ] )
-							? $default_fields['billing'][ $billing_field_id ]
-							: array();
-					}
-					$existing_cfg = isset( $existing_fields[ $group ] ) && is_array( $existing_fields[ $group ] )
-						&& isset( $existing_fields[ $group ][ $field_id ] ) && is_array( $existing_fields[ $group ][ $field_id ] )
-						? $existing_fields[ $group ][ $field_id ]
-						: array();
-					// Disabled controls are absent from POST, so retain existing values and defaults.
-					$cfg = array_merge( $default_cfg, $existing_cfg, $cfg );
-
-					if ( in_array( $field_id, $state_fields, true ) ) {
-						$state_defaults = $default_fields['billing']['billing_state'];
-						foreach ( array( 'type', 'label', 'placeholder', 'required' ) as $key ) {
-							$cfg[ $key ] = $state_defaults[ $key ];
-						}
-					}
-
-					$enabled = ! empty( $cfg['enabled'] );
-					
-					// Built-in fields are always enabled — the 'enabled' checkbox only
-					// exists for custom fields the merchant added.
-					if ( in_array( $field_id, $builtin_fields, true ) ) {
-						$enabled = true;
-					}
-					
-					// Country and district are mandatory for shipping-zone matching.
-					if ( in_array( $field_id, $always_enabled, true ) ) {
-						$enabled = true;
-					}
-
-					$type = sanitize_key( $cfg['type'] ?? 'text' );
-					if ( 0 === strpos( $field_id, 'souq_custom_' ) ) {
-						$allowed_types = array( 'text', 'email', 'tel', 'textarea', 'checkbox' );
-					} else {
-						$allowed_types = array( 'text', 'email', 'tel', 'textarea', 'password', 'country', 'state', 'checkbox' );
-					}
-					if ( ! in_array( $type, $allowed_types, true ) ) {
-						$type = 'text';
-					}
-
-					$clean_cfg = array(
-						'enabled'    => $enabled,
-						'label'      => sanitize_text_field( $cfg['label'] ?? '' ),
-						'placeholder' => sanitize_text_field( $cfg['placeholder'] ?? '' ),
-						'type'       => $type,
-						'order'      => absint( $cfg['order'] ?? 999 ),
-					);
-					
-					// Only persist 'required' when the merchant explicitly posted it.
-					// An absent key means "don't override WooCommerce's default."
-					if ( isset( $cfg['required'] ) ) {
-						$clean_cfg['required'] = ! empty( $cfg['required'] );
-					}
-					
-					$clean[ $group ][ $field_id ] = $clean_cfg;
+				$row = array(
+					'label'       => sanitize_text_field( $cfg['label'] ?? '' ),
+					'placeholder' => sanitize_text_field( $cfg['placeholder'] ?? '' ),
+					'type'        => \Souq\Checkout_Customizer::sanitize_field_type( $field_id, $cfg['type'] ?? 'text' ),
+					'required'    => $locked || ! empty( $cfg['required'] ),
+					'order'       => absint( $cfg['order'] ?? 999 ),
+				);
+				if ( $custom ) {
+					$row['enabled'] = ! empty( $cfg['enabled'] );
 				}
+				$clean[ $group ][ $field_id ] = $row;
 			}
-			
-			return $clean;
 		}
+
+		return $clean;
 	}
+}
 
 /**
  * Unique access to Souq\Admin.

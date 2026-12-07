@@ -2,6 +2,13 @@
 /**
  * Checkout shipping information form.
  *
+ * Souq checkout is shipping-first (see inc/woocommerce/class-souq-checkout-address.php):
+ * this section is the main form: every shipping field (including phone and
+ * email) plus billing fields added by other plugins, which have no shipping
+ * counterpart. WooCommerce's "Ship to a different address?" flag is posted as
+ * always on so it reads the shipping fields below; the customer's visible
+ * choice is "Bill to a different address?" in form-billing.php.
+ *
  * The order notes field is rendered beside payment controls in payment.php.
  *
  * @see https://woocommerce.com/document/template-structure/
@@ -14,20 +21,18 @@ defined( 'ABSPATH' ) || exit;
 ?>
 <div class="woocommerce-shipping-fields">
 	<?php if ( true === WC()->cart->needs_shipping_address() ) : ?>
-		<h3 id="ship-to-different-address">
-			<label class="woocommerce-form__label woocommerce-form__label-for-checkbox checkbox">
-				<input id="ship-to-different-address-checkbox" class="woocommerce-form__input woocommerce-form__input-checkbox input-checkbox" <?php checked( apply_filters( 'woocommerce_ship_to_different_address_checked', 'shipping' === get_option( 'woocommerce_ship_to_destination' ) ? 1 : 0 ), 1 ); ?> type="checkbox" name="ship_to_different_address" value="1" />
-				<span><?php esc_html_e( 'Ship to a different address?', 'woocommerce' ); ?></span>
-			</label>
-		</h3>
+		<div id="ship-to-different-address" hidden>
+			<input id="ship-to-different-address-checkbox" type="checkbox" name="ship_to_different_address" value="1" checked tabindex="-1" aria-hidden="true" />
+		</div>
+		<input type="hidden" name="<?php echo esc_attr( \Souq\Checkout_Address::LAYOUT_MARKER ); ?>" value="1" />
 
 		<div class="shipping_address">
 			<h3><?php esc_html_e( 'Shipping details', 'woocommerce' ); ?></h3>
 			<?php do_action( 'woocommerce_before_checkout_shipping_form', $checkout ); ?>
 
-			<div class="woocommerce-shipping-fields__field-wrapper">
+			<?php $fields = \Souq\Checkout_Address::primary_fields( $checkout ); ?>
+			<div class="woocommerce-shipping-fields__field-wrapper" data-souq-fields="<?php echo esc_attr( wp_json_encode( \Souq\Checkout_Address::field_states( $fields ) ) ); ?>">
 				<?php
-				$fields = $checkout->get_checkout_fields( 'shipping' );
 
 				foreach ( $fields as $key => $field ) {
 					woocommerce_form_field( $key, $field, $checkout->get_value( $key ) );

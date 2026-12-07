@@ -31,6 +31,7 @@ require SOUQ_DIR . '/inc/woocommerce/class-souq-pre-order.php';
 require SOUQ_DIR . '/inc/woocommerce/class-souq-pre-order-admin.php';
 require SOUQ_DIR . '/inc/woocommerce/class-souq-pre-order-account.php';
 require SOUQ_DIR . '/inc/woocommerce/class-souq-checkout-customizer.php';
+require SOUQ_DIR . '/inc/woocommerce/class-souq-checkout-address.php';
 require SOUQ_DIR . '/inc/admin/class-souq-admin.php';
 
 Souq\Assets::instance();
@@ -38,6 +39,7 @@ Souq\Pre_Order::instance();
 Souq\Pre_Order_Admin::instance();
 Souq\Pre_Order_Account::instance();
 Souq\Checkout_Customizer::instance();
+Souq\Checkout_Address::instance();
 Souq\Admin::instance();
 Souq\Customizer::instance();
 Souq\Block_Patterns::instance();

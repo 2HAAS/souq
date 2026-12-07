@@ -30,6 +30,9 @@ class Onboarding {
 	const ACTION           = 'souq_setup_storefront';
 	const RECLAIM_ACTION   = 'souq_reclaim_locations';
 
+	/** Admin page that shows the storefront setup: Souq > Settings. */
+	const PAGE_SLUG = 'souq-settings';
+
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -40,7 +43,6 @@ class Onboarding {
 	private function __construct() {
 		add_action( 'after_switch_theme', array( $this, 'on_activate' ) );
 		add_action( 'admin_notices', array( $this, 'render_notice' ) );
-		add_action( 'admin_menu', array( $this, 'add_admin_page' ) );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'handle_request' ) );
 		add_action( 'admin_post_' . self::RECLAIM_ACTION, array( $this, 'handle_reclaim' ) );
 	}
@@ -268,21 +270,28 @@ class Onboarding {
 	   Admin surface
 	   --------------------------------------------------------------------- */
 
-	public function add_admin_page() {
-		add_theme_page(
-			__( 'Souq Setup', 'souq' ),
-			__( 'Souq Setup', 'souq' ),
-			'edit_theme_options',
-			'souq-storefront-setup',
-			array( $this, 'render_admin_page' )
-		);
+	/**
+	 * URL of the page that shows the storefront setup.
+	 *
+	 * @param array $args Extra query arguments.
+	 * @return string
+	 */
+	public static function page_url( $args = array() ) {
+		return add_query_arg( $args, admin_url( 'admin.php?page=' . self::PAGE_SLUG ) );
 	}
 
-	public function render_admin_page() {
+	/**
+	 * Storefront setup tools, printed inside Souq > Settings
+	 * (Admin::render_settings()).
+	 */
+	public function render_panel() {
+		if ( ! current_user_can( 'edit_theme_options' ) ) {
+			return;
+		}
 		$front_id = (int) get_option( 'page_on_front' );
 		?>
-		<div class="wrap">
-			<h1><?php esc_html_e( 'Souq Setup', 'souq' ); ?></h1>
+		<div class="souq-storefront-setup">
+			<h2><?php esc_html_e( 'Storefront setup', 'souq' ); ?></h2>
 			<p><?php esc_html_e( 'Builds the storefront homepage from Souq’s block patterns and wires up a primary menu. Existing pages and menus are never overwritten, so this is safe to run more than once.', 'souq' ); ?></p>
 
 			<p><strong><?php esc_html_e( 'What it does:', 'souq' ); ?></strong></p>
@@ -292,7 +301,7 @@ class Onboarding {
 			</ul>
 			<p><?php esc_html_e( 'Every section stays fully editable afterwards in the block editor.', 'souq' ); ?></p>
 
-			<h2><?php esc_html_e( 'Header', 'souq' ); ?></h2>
+			<h3><?php esc_html_e( 'Header', 'souq' ); ?></h3>
 			<p><?php esc_html_e( 'The header ships with four layouts. Every one keeps the same navigation, search, account and cart, so switching never hides anything from shoppers.', 'souq' ); ?></p>
 			<ul style="list-style:disc;padding-left:1.5em">
 				<?php foreach ( \Souq\Customizer::HEADER_LAYOUTS as $key => $layout ) : ?>
@@ -323,7 +332,7 @@ class Onboarding {
 				</p>
 			<?php endif; ?>
 
-			<h2><?php esc_html_e( 'Footer', 'souq' ); ?></h2>
+			<h3><?php esc_html_e( 'Footer', 'souq' ); ?></h3>
 			<p><?php esc_html_e( 'The footer has four widget columns. When they are empty, the assigned Footer Navigation menu is shown. Footer Bottom can replace the default copyright and account links with your own blocks or widgets.', 'souq' ); ?></p>
 			<p>
 				<a class="button" href="<?php echo esc_url( admin_url( 'nav-menus.php' ) ); ?>">
@@ -364,7 +373,7 @@ class Onboarding {
 		}
 		?>
 		<hr>
-		<h2><?php esc_html_e( 'Template conflicts', 'souq' ); ?></h2>
+		<h3><?php esc_html_e( 'Template conflicts', 'souq' ); ?></h3>
 
 		<?php if ( ! empty( $overrides ) ) : ?>
 			<p>
@@ -430,7 +439,7 @@ class Onboarding {
 		<?php endif; ?>
 
 		<?php if ( ! empty( $caches ) ) : ?>
-			<h3><?php esc_html_e( 'Caching', 'souq' ); ?></h3>
+			<h4><?php esc_html_e( 'Caching', 'souq' ); ?></h4>
 			<p style="max-width:52rem">
 				<?php
 				printf(
@@ -454,7 +463,7 @@ class Onboarding {
 		$result = $this->run();
 		set_transient( self::RESULT_TRANSIENT, $result, DAY_IN_SECONDS );
 
-		wp_safe_redirect( admin_url( 'themes.php?page=souq-storefront-setup&souq-setup=done' ) );
+		wp_safe_redirect( self::page_url( array( 'souq-setup' => 'done' ) ) );
 		exit;
 	}
 
@@ -470,7 +479,7 @@ class Onboarding {
 
 		\Souq\Compatibility::set_reclaimed( $requested );
 
-		wp_safe_redirect( admin_url( 'themes.php?page=souq-storefront-setup&souq-templates=saved' ) );
+		wp_safe_redirect( self::page_url( array( 'souq-templates' => 'saved' ) ) );
 		exit;
 	}
 
@@ -515,7 +524,7 @@ class Onboarding {
 				<?php esc_html_e( 'Build the storefront homepage from Souq’s sections. Your existing pages and menus won’t be changed.', 'souq' ); ?>
 			</p>
 			<p>
-				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'themes.php?page=souq-storefront-setup' ) ); ?>">
+				<a class="button button-primary" href="<?php echo esc_url( self::page_url() ); ?>">
 					<?php esc_html_e( 'Set up the storefront', 'souq' ); ?>
 				</a>
 			</p>
