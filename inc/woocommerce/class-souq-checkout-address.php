@@ -65,6 +65,11 @@ class Checkout_Address {
 		if ( ! class_exists( '\WooCommerce' ) ) {
 			return;
 		}
+		add_filter( 'woocommerce_checkout_get_value', array( $this, 'unchosen_location_value' ), 10, 2 );
+		add_action( 'template_redirect', array( $this, 'clear_unchosen_location' ) );
+		add_filter( 'woocommerce_checkout_fields', array( $this, 'state_lists_for_single_country' ), 1000 );
+		add_filter( 'woocommerce_form_field_country', array( $this, 'country_placeholder_option' ), 10, 4 );
+		add_filter( 'woocommerce_no_shipping_available_html', array( $this, 'ask_for_district' ) );
 		add_filter( 'woocommerce_checkout_fields', array( $this, 'relax_hidden_billing_fields' ), 1000 );
 		add_filter( 'woocommerce_checkout_posted_data', array( $this, 'fill_billing_from_shipping' ), 5 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ), 20 );
@@ -205,6 +210,116 @@ class Checkout_Address {
 		}
 
 		return $map;
+	}
+
+	/** Location fields the checkout leaves for the customer to choose. */
+	const LOCATION_KEYS = array( 'billing_country', 'billing_state', 'shipping_country', 'shipping_state' );
+
+	/**
+	 * Start country and district empty unless the customer chose them.
+	 *
+	 * WooCommerce fills them from its "Default customer location" setting
+	 * (by default the shop's own address, e.g. Bangladesh / Dhaka) or from
+	 * a session, so every shopper would start in the shop's district with
+	 * its delivery charge. Only a logged-in customer's saved address is
+	 * used; everyone else picks their country and district.
+	 *
+	 * @param mixed  $value Value so far (null to let WooCommerce decide).
+	 * @param string $input Field key.
+	 * @return mixed
+	 */
+	public function unchosen_location_value( $value, $input ) {
+		if ( null !== $value || ! in_array( $input, self::LOCATION_KEYS, true ) ) {
+			return $value;
+		}
+		if ( is_user_logged_in() && '' !== (string) get_user_meta( get_current_user_id(), $input, true ) ) {
+			return null; // The customer's own saved address.
+		}
+		return '';
+	}
+
+	/**
+	 * Match the session to the empty fields when the checkout page loads,
+	 * so the order summary doesn't first show the default district's
+	 * delivery charge. Choosing a country and district refreshes it.
+	 */
+	public function clear_unchosen_location() {
+		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() || is_wc_endpoint_url() || ! WC()->customer ) {
+			return;
+		}
+		foreach ( self::LOCATION_KEYS as $key ) {
+			if ( '' === $this->unchosen_location_value( null, $key ) ) {
+				$setter = 'set_' . $key;
+				WC()->customer->$setter( '' );
+			}
+		}
+	}
+
+	/**
+	 * The one country a store sells to, or '' when it sells to several.
+	 *
+	 * @return string
+	 */
+	private static function single_country() {
+		$countries = WC()->countries->get_allowed_countries();
+		return 1 === count( $countries ) ? (string) key( $countries ) : '';
+	}
+
+	/**
+	 * With one selling country and no country chosen yet, still render the
+	 * district as that country's list ("Select a district") rather than a
+	 * free-text box. WooCommerce otherwise picks the list from the country
+	 * value, which now starts empty.
+	 *
+	 * @param array $fields Checkout fields.
+	 * @return array
+	 */
+	public function state_lists_for_single_country( $fields ) {
+		$country = self::single_country();
+		if ( '' === $country ) {
+			return $fields;
+		}
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			if ( isset( $fields[ $group ][ $group . '_state' ] ) && empty( $fields[ $group ][ $group . '_state' ]['country'] ) ) {
+				$fields[ $group ][ $group . '_state' ]['country'] = $country;
+			}
+		}
+		return $fields;
+	}
+
+	/**
+	 * Give WooCommerce's one-country select a "Select a country / region…"
+	 * first option while no country is chosen. WooCommerce renders that
+	 * select with its only country pre-selected.
+	 *
+	 * @param string $field Field HTML.
+	 * @param string $key   Field key.
+	 * @param array  $args  Field arguments.
+	 * @param string $value Field value.
+	 * @return string
+	 */
+	public function country_placeholder_option( $field, $key, $args, $value ) {
+		if ( '' !== (string) $value || false === strpos( $field, 'country_to_state--single' ) || ! function_exists( 'is_checkout' ) || ! is_checkout() ) {
+			return $field;
+		}
+		$placeholder = ! empty( $args['placeholder'] ) ? $args['placeholder'] : __( 'Select a country / region&hellip;', 'woocommerce' );
+		$field       = preg_replace( '/(<option value="[^"]*") selected>/', '$1>', $field, 1 );
+		return preg_replace( '/(<select[^>]*>)/', '$1<option value="" selected>' . esc_html( $placeholder ) . '</option>', $field, 1 );
+	}
+
+	/**
+	 * Before a district is chosen no delivery zone matches, so WooCommerce
+	 * would say no shipping is available. Ask for the district instead.
+	 *
+	 * @param string $html Message.
+	 * @return string
+	 */
+	public function ask_for_district( $html ) {
+		$customer = WC()->customer;
+		if ( $customer && ( '' === (string) $customer->get_shipping_country() || '' === (string) $customer->get_shipping_state() ) ) {
+			return esc_html__( 'Select your country and district to see delivery options and charges.', 'souq' );
+		}
+		return $html;
 	}
 
 	/**

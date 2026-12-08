@@ -24,12 +24,14 @@ defined( 'ABSPATH' ) || exit;
 		<?php if ( WC()->cart->needs_shipping() && WC()->cart->show_shipping() ) : ?>
 			<?php do_action( 'woocommerce_review_order_before_shipping' ); ?>
 			<?php
-			$packages = WC()->shipping()->get_packages();
+			$packages      = WC()->shipping()->get_packages();
+			$souq_has_rate = false;
 			foreach ( $packages as $index => $package ) :
 				$chosen_method = wc_get_chosen_shipping_method_for_package( $index, $package );
 				if ( ! $chosen_method || empty( $package['rates'][ $chosen_method ] ) ) {
 					continue;
 				}
+				$souq_has_rate = true;
 
 				$method          = $package['rates'][ $chosen_method ];
 				$method_label    = $method->get_label();
@@ -57,6 +59,13 @@ defined( 'ABSPATH' ) || exit;
 					</td>
 				</tr>
 			<?php endforeach; ?>
+			<?php if ( ! $souq_has_rate ) : ?>
+				<?php // No rate yet: usually no district chosen. The charge appears once it is. ?>
+				<tr class="woocommerce-shipping-totals shipping souq-checkout-shipping-pending">
+					<th><span class="souq-checkout-shipping-label"><?php esc_html_e( 'Delivery', 'souq' ); ?></span></th>
+					<td data-title="<?php esc_attr_e( 'Delivery', 'souq' ); ?>"><?php esc_html_e( 'Select district', 'souq' ); ?></td>
+				</tr>
+			<?php endif; ?>
 			<?php do_action( 'woocommerce_review_order_after_shipping' ); ?>
 		<?php endif; ?>
 
