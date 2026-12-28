@@ -141,6 +141,15 @@ class Admin {
 
 		add_submenu_page(
 			'souq',
+			__( 'Order Pages', 'souq' ),
+			__( 'Order Pages', 'souq' ),
+			'manage_options',
+			\Souq\Order_Pages::PAGE_SLUG,
+			array( \Souq\Order_Pages::instance(), 'render_panel' )
+		);
+
+		add_submenu_page(
+			'souq',
 			__( 'Pre-Order', 'souq' ),
 			__( 'Pre-Order', 'souq' ),
 			'manage_options',
@@ -268,7 +277,7 @@ class Admin {
 	 */
 	public function enqueue_assets( $hook ) {
 		$screen = get_current_screen();
-		if ( ! $screen || ! in_array( $screen->id, array( 'toplevel_page_souq', 'souq_page_souq-settings', 'souq_page_souq-checkout', 'souq_page_souq-pre-order' ), true ) ) {
+		if ( ! $screen || ! in_array( $screen->id, array( 'toplevel_page_souq', 'souq_page_souq-settings', 'souq_page_souq-checkout', 'souq_page_souq-order-pages', 'souq_page_souq-pre-order' ), true ) ) {
 			return;
 		}
 
@@ -375,6 +384,8 @@ class Admin {
 			</ul>
 
 			<?php
+			\Souq\Product_Page_Settings::instance()->render();
+
 			if ( class_exists( '\Souq\Onboarding' ) ) {
 				\Souq\Onboarding::instance()->render_panel();
 			}

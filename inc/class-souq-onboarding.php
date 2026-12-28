@@ -76,6 +76,12 @@ class Onboarding {
 		$page_id = $this->ensure_front_page( $result );
 		$this->ensure_primary_menu( $result );
 
+		if ( class_exists( 'WooCommerce' ) ) {
+			$result['order_pages'] = Order_Pages::instance()->create_missing_pages()
+				? __( 'Created editable order pages. Find them under Souq > Order Pages.', 'souq' )
+				: __( 'Left your existing order pages alone.', 'souq' );
+		}
+
 		if ( $page_id ) {
 			$result['front_page_url'] = get_permalink( $page_id );
 		}
@@ -298,6 +304,7 @@ class Onboarding {
 			<ul style="list-style:disc;padding-left:1.5em">
 				<li><?php esc_html_e( 'Creates a “Home” page containing the hero, category tiles, product grid, and promise band sections, and sets it as your front page.', 'souq' ); ?></li>
 				<li><?php esc_html_e( 'Creates a primary menu from your product categories if no menu is assigned yet.', 'souq' ); ?></li>
+				<li><?php esc_html_e( 'Creates editable pages for order confirmation, thank you, failed payment and order errors.', 'souq' ); ?></li>
 			</ul>
 			<p><?php esc_html_e( 'Every section stays fully editable afterwards in the block editor.', 'souq' ); ?></p>
 
@@ -497,7 +504,7 @@ class Onboarding {
 			<div class="notice notice-success is-dismissible">
 				<p><strong><?php esc_html_e( 'Souq storefront set up.', 'souq' ); ?></strong></p>
 				<ul style="list-style:disc;padding-left:1.5em;margin:0 0 .5em">
-					<?php foreach ( array( 'page', 'menu' ) as $key ) : ?>
+					<?php foreach ( array( 'page', 'menu', 'order_pages' ) as $key ) : ?>
 						<?php if ( ! empty( $result[ $key ] ) ) : ?>
 							<li><?php echo esc_html( $result[ $key ] ); ?></li>
 						<?php endif; ?>

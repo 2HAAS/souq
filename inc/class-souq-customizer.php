@@ -657,6 +657,137 @@ class Customizer {
 				'type'        => 'checkbox',
 			)
 		);
+
+		// Everything below is a simple choice list or switch; they share one
+		// loop so a new option is one row in SHOP_CHOICES, not a copy-paste.
+		foreach ( self::shop_controls() as $id => $control ) {
+			$wp_customize->add_setting(
+				$id,
+				array(
+					'default'           => $control['default'],
+					'sanitize_callback' => 'checkbox' === $control['type']
+						? 'rest_sanitize_boolean'
+						: function ( $value ) use ( $control ) {
+							return array_key_exists( $value, $control['choices'] ) ? $value : $control['default'];
+						},
+				)
+			);
+
+			$args = array(
+				'label'       => $control['label'],
+				'description' => isset( $control['description'] ) ? $control['description'] : '',
+				'section'     => 'souq_shop',
+				'type'        => $control['type'],
+			);
+			if ( 'select' === $control['type'] ) {
+				$args['choices'] = $control['choices'];
+			}
+			$wp_customize->add_control( $id, $args );
+		}
+	}
+
+	/**
+	 * The shop & archive options that are plain switches or choice lists.
+	 * Read by register_shop() for the Customizer and by
+	 * `Souq\WooCommerce::archive_body_classes()` for the front end, so the
+	 * ids, defaults and allowed values live in exactly one place.
+	 *
+	 * @return array<string,array>
+	 */
+	public static function shop_controls() {
+		return array(
+			'souq_archive_show_title'         => array(
+				'label'       => __( 'Show page heading', 'souq' ),
+				'description' => __( 'The “Shop” / category title. Turn off if your header or a banner already says it.', 'souq' ),
+				'type'        => 'checkbox',
+				'default'     => true,
+			),
+			'souq_archive_show_description'   => array(
+				'label'       => __( 'Show category description', 'souq' ),
+				'description' => __( 'The text added to a category under Products → Categories.', 'souq' ),
+				'type'        => 'checkbox',
+				'default'     => true,
+			),
+			'souq_archive_title_size'         => array(
+				'label'   => __( 'Heading size', 'souq' ),
+				'type'    => 'select',
+				'default' => 'medium',
+				'choices' => array(
+					'small'  => __( 'Small', 'souq' ),
+					'medium' => __( 'Medium', 'souq' ),
+					'large'  => __( 'Large', 'souq' ),
+				),
+			),
+			'souq_archive_header_spacing'     => array(
+				'label'       => __( 'Space under the heading', 'souq' ),
+				'description' => __( 'The gap between the heading and the first row of products.', 'souq' ),
+				'type'        => 'select',
+				'default'     => 'comfortable',
+				'choices'     => array(
+					'compact'     => __( 'Compact', 'souq' ),
+					'comfortable' => __( 'Comfortable', 'souq' ),
+					'spacious'    => __( 'Spacious', 'souq' ),
+				),
+			),
+			'souq_archive_header_divider'     => array(
+				'label'   => __( 'Line under the heading', 'souq' ),
+				'type'    => 'checkbox',
+				'default' => false,
+			),
+			'souq_archive_toolbar_layout'     => array(
+				'label'       => __( 'Result count and sorting', 'souq' ),
+				'description' => __( 'How the “Showing all 12 results” line and the sort menu sit above the grid.', 'souq' ),
+				'type'        => 'select',
+				'default'     => 'split',
+				'choices'     => array(
+					'split'  => __( 'Count left, sorting right', 'souq' ),
+					'left'   => __( 'Both on the left', 'souq' ),
+					'center' => __( 'Both centred', 'souq' ),
+				),
+			),
+			'souq_archive_grid_gap'           => array(
+				'label'   => __( 'Space between products', 'souq' ),
+				'type'    => 'select',
+				'default' => 'standard',
+				'choices' => array(
+					'compact'  => __( 'Compact', 'souq' ),
+					'standard' => __( 'Standard', 'souq' ),
+					'roomy'    => __( 'Roomy', 'souq' ),
+				),
+			),
+			'souq_archive_mobile_columns'     => array(
+				'label'   => __( 'Products per row on phones', 'souq' ),
+				'type'    => 'select',
+				'default' => '2',
+				'choices' => array(
+					'1' => __( '1 — one large product', 'souq' ),
+					'2' => __( '2 — side by side', 'souq' ),
+				),
+			),
+			'souq_archive_card_align'         => array(
+				'label'   => __( 'Product name and price', 'souq' ),
+				'type'    => 'select',
+				'default' => 'left',
+				'choices' => array(
+					'left'   => __( 'Left aligned', 'souq' ),
+					'center' => __( 'Centred', 'souq' ),
+				),
+			),
+			'souq_archive_products_per_page'  => array(
+				'label'       => __( 'Products per page', 'souq' ),
+				'description' => __( 'How many products load before pagination. “Store default” uses WooCommerce’s own setting.', 'souq' ),
+				'type'        => 'select',
+				'default'     => 'default',
+				'choices'     => array(
+					'default' => __( 'Store default', 'souq' ),
+					'12'      => '12',
+					'16'      => '16',
+					'24'      => '24',
+					'36'      => '36',
+					'48'      => '48',
+				),
+			),
+		);
 	}
 
 	public static function sanitize_heading_align( $value ) {
@@ -680,22 +811,8 @@ class Customizer {
 			)
 		);
 
-		$wp_customize->add_setting(
-			'souq_show_recommendations',
-			array(
-				'default'           => true,
-				'sanitize_callback' => 'rest_sanitize_boolean',
-			)
-		);
-		$wp_customize->add_control(
-			'souq_show_recommendations',
-			array(
-				'label'       => __( 'Show recommendations below the product', 'souq' ),
-				'description' => __( 'Curate picks per product from the “Recommended Products” box on the product editor.', 'souq' ),
-				'section'     => 'souq_recommendations',
-				'type'        => 'checkbox',
-			)
-		);
+		// The on/off switch now lives in Souq → Settings → Product page
+		// sections (Souq\Product_Page_Settings), next to the reviews switch.
 
 		$wp_customize->add_setting(
 			'souq_recommendations_heading',
@@ -709,10 +826,7 @@ class Customizer {
 			array(
 				'label'    => __( 'Section heading', 'souq' ),
 				'section'  => 'souq_recommendations',
-				'type'     => 'text',
-				'active_callback' => function() use ( $wp_customize ) {
-					return (bool) $wp_customize->get_setting( 'souq_show_recommendations' )->value();
-				},
+				'type'     => 'text'
 			)
 		);
 
@@ -736,10 +850,7 @@ class Customizer {
 					5 => '5',
 					6 => '6',
 					8 => '8',
-				),
-				'active_callback' => function() use ( $wp_customize ) {
-					return (bool) $wp_customize->get_setting( 'souq_show_recommendations' )->value();
-				},
+				)
 			)
 		);
 
@@ -756,10 +867,7 @@ class Customizer {
 				'label'           => __( 'Fill with same-category products when nothing is curated', 'souq' ),
 				'description'     => __( 'Without this, the section only appears on products that have been manually curated.', 'souq' ),
 				'section'         => 'souq_recommendations',
-				'type'            => 'checkbox',
-				'active_callback' => function() use ( $wp_customize ) {
-					return (bool) $wp_customize->get_setting( 'souq_show_recommendations' )->value();
-				},
+				'type'            => 'checkbox'
 			)
 		);
 	}

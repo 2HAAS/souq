@@ -153,20 +153,26 @@ class Block_Patterns {
 	/**
 	 * Cinematic full-bleed hero with the brand name set very large and widely
 	 * letterspaced over the photograph.
+	 *
+	 * The cover HTML must match the block's save() output exactly or the editor
+	 * reports it as invalid: image before overlay, wp-image-{id} on the image,
+	 * dimRatio in tens (50 is the default and prints no numbered class), and
+	 * has-text-color on any text block with a custom colour.
 	 */
 	private function hero_markup() {
 		// Landscape crop: a 4:5 product shot cropped into a wide hero shows
 		// only a flat horizontal slice of the garment.
-		$image   = $this->image( 0, 'placeholder-hero.svg', 'hero-banner', 'souq-hero' );
-		$id_attr = $image['id'] ? ',"id":' . $image['id'] : '';
+		$image    = $this->image( 0, 'placeholder-hero.svg', 'hero-banner', 'souq-hero' );
+		$id_attr  = $image['id'] ? ',"id":' . $image['id'] : '';
+		$id_class = $image['id'] ? ' wp-image-' . $image['id'] : '';
 
-		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":25,"overlayColor":"ink","minHeight":78,"minHeightUnit":"vh","align":"full","className":"souq-hero","style":{"spacing":{"padding":{"top":"0","bottom":"0","left":"0","right":"0"}}}} -->
-<div class="wp-block-cover alignfull souq-hero" style="padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;min-height:78vh"><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim-25 has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><div class="wp-block-cover__inner-container">
+		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":50,"overlayColor":"ink","minHeight":78,"minHeightUnit":"vh","align":"full","className":"souq-hero","style":{"spacing":{"padding":{"top":"0","bottom":"0","left":"0","right":"0"}}}} -->
+<div class="wp-block-cover alignfull souq-hero" style="padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;min-height:78vh"><img class="wp-block-cover__image-background' . $id_class . '" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim"></span><div class="wp-block-cover__inner-container">
 <!-- wp:heading {"textAlign":"center","level":1,"className":"souq-hero__wordmark","style":{"color":{"text":"#fdfaf3"}}} -->
-<h1 class="wp-block-heading has-text-align-center souq-hero__wordmark" style="color:#fdfaf3">' . esc_html( get_bloginfo( 'name' ) ) . '</h1>
+<h1 class="wp-block-heading has-text-align-center souq-hero__wordmark has-text-color" style="color:#fdfaf3">' . esc_html( get_bloginfo( 'name' ) ) . '</h1>
 <!-- /wp:heading -->
 <!-- wp:paragraph {"align":"center","className":"souq-hero__tagline","style":{"color":{"text":"#fdfaf3"}}} -->
-<p class="has-text-align-center souq-hero__tagline" style="color:#fdfaf3">' . esc_html__( 'Everyday pieces, quietly considered', 'souq' ) . '</p>
+<p class="has-text-align-center souq-hero__tagline has-text-color" style="color:#fdfaf3">' . esc_html__( 'Everyday pieces, quietly considered', 'souq' ) . '</p>
 <!-- /wp:paragraph -->
 <!-- wp:buttons {"layout":{"type":"flex","justifyContent":"center"}} -->
 <div class="wp-block-buttons"><!-- wp:button -->
@@ -242,8 +248,9 @@ class Block_Patterns {
 	 * separated by hairline rules.
 	 */
 	private function band_markup() {
-		$image   = $this->image( 2, 'placeholder-banner.svg', 'promise-band', 'souq-banner' );
-		$id_attr = $image['id'] ? ',"id":' . $image['id'] : '';
+		$image    = $this->image( 2, 'placeholder-banner.svg', 'promise-band', 'souq-banner' );
+		$id_attr  = $image['id'] ? ',"id":' . $image['id'] : '';
+		$id_class = $image['id'] ? ' wp-image-' . $image['id'] : '';
 
 		$promises = array(
 			__( 'Considered design', 'souq' ),
@@ -255,13 +262,13 @@ class Block_Patterns {
 		foreach ( $promises as $promise ) {
 			$columns .= '<!-- wp:column -->
 <div class="wp-block-column"><!-- wp:paragraph {"align":"center","className":"souq-band__item","style":{"color":{"text":"#fdfaf3"}}} -->
-<p class="has-text-align-center souq-band__item" style="color:#fdfaf3">' . esc_html( $promise ) . '</p>
+<p class="has-text-align-center souq-band__item has-text-color" style="color:#fdfaf3">' . esc_html( $promise ) . '</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:column -->';
 		}
 
-		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":45,"overlayColor":"ink","minHeight":34,"minHeightUnit":"vh","align":"full","className":"souq-band"} -->
-<div class="wp-block-cover alignfull souq-band" style="min-height:34vh"><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim-40 has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><div class="wp-block-cover__inner-container">
+		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":40,"overlayColor":"ink","minHeight":34,"minHeightUnit":"vh","align":"full","className":"souq-band"} -->
+<div class="wp-block-cover alignfull souq-band" style="min-height:34vh"><img class="wp-block-cover__image-background' . $id_class . '" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim-40 has-background-dim"></span><div class="wp-block-cover__inner-container">
 <!-- wp:columns {"className":"souq-band__row"} -->
 <div class="wp-block-columns souq-band__row">' . $columns . '</div>
 <!-- /wp:columns --></div></div>

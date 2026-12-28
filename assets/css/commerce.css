@@ -1387,6 +1387,7 @@
 	font-size: 0.75rem;
 }
 
+.souq-order .souq-order__step-title,
 .souq-order__step-title {
 	font-family: var(--souq-font-body);
 	font-size: 0.6875rem;
@@ -1410,6 +1411,46 @@
 
 .souq-order__failed-note {
 	max-width: var(--souq-measure);
+	color: var(--souq-color-muted);
+}
+
+/* Editable order pages (Souq > Order Pages) bring their own heading, so the
+   template's page title would be a second one. */
+.souq-page:has(> .souq-page__content .souq-order--page) > h1 {
+	display: none;
+}
+
+.souq-order__next {
+	margin-bottom: var(--souq-space-xl);
+}
+
+.souq-order__details {
+	margin-top: var(--souq-space-lg);
+}
+
+.souq-order__message {
+	max-width: var(--souq-measure);
+	margin-bottom: var(--souq-space-md);
+	padding: var(--souq-space-sm);
+	background: var(--souq-color-accent-soft);
+	border-radius: var(--souq-radius-md);
+	color: var(--souq-color-accent-deep);
+}
+
+.souq-order__message p {
+	margin: 0;
+}
+
+.souq-order__message p + p {
+	margin-top: var(--souq-space-2xs);
+}
+
+.souq-order table.shop_table th {
+	text-align: start;
+}
+
+.souq-order__preview-note {
+	font-size: 0.875rem;
 	color: var(--souq-color-muted);
 }
 

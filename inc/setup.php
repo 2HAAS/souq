@@ -65,7 +65,17 @@ function souq_setup() {
 	// are declared in theme.json; Customizer color and font choices are synced
 	// into that configuration so the editor and storefront stay aligned.
 	add_theme_support( 'editor-styles' );
-	add_editor_style( 'assets/css/editor-style.css' );
+	// Listed here rather than @imported from editor-style.css: WordPress prints
+	// editor styles inline, where a relative @import points into wp-admin.
+	add_editor_style(
+		array(
+			'style.css',
+			'assets/css/components.css',
+			'assets/css/homepage.css',
+			'assets/css/commerce.css',
+			'assets/css/editor-style.css',
+		)
+	);
 
 	register_nav_menus(
 		array(
@@ -425,4 +435,24 @@ function souq_render_wordmark( $args = array() ) {
 		esc_url( home_url( '/' ) ),
 		$inner // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	);
+}
+
+if ( ! function_exists( 'souq_render_stars' ) ) {
+	/**
+	 * Prints a read-only star rating (0–5, halves and fractions allowed).
+	 * Drawn in CSS from a single mask, so it needs no icon font and follows
+	 * the accent colour token.
+	 *
+	 * @param float $rating Rating out of 5.
+	 */
+	function souq_render_stars( $rating ) {
+		$rating = max( 0, min( 5, (float) $rating ) );
+
+		printf(
+			'<span class="souq-stars" style="--souq-rating:%1$s" role="img" aria-label="%2$s"></span>',
+			esc_attr( (string) round( $rating, 2 ) ),
+			/* translators: %s: rating out of 5 */
+			esc_attr( sprintf( __( 'Rated %s out of 5', 'souq' ), number_format_i18n( $rating, 1 ) ) )
+		);
+	}
 }

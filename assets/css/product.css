@@ -441,7 +441,6 @@
 		padding-inline: var(--souq-space-sm);
 		white-space: nowrap;
 	}
-
 }
 
 /* Simple product buy box — mirror the variation buy box exactly:
@@ -633,108 +632,497 @@
 }
 
 /* --------------------------------------------------------------------------
-   Recommended products accordion
+   Recommendations: "You may also like" cards
    -------------------------------------------------------------------------- */
 
 .souq-recommend {
 	padding-top: var(--souq-space-2xl);
+	padding-bottom: var(--souq-space-xl);
 }
 
-.souq-recommend__list {
+.souq-recommend__grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--souq-space-sm);
 	list-style: none;
 	margin: 0;
 	padding: 0;
-	border-top: 1px solid var(--souq-color-hairline);
 }
 
-.souq-recommend__item {
-	border-bottom: 1px solid var(--souq-color-hairline);
+@media (min-width: 720px) {
+	.souq-recommend__grid {
+		grid-template-columns: repeat(min(var(--souq-rec-columns, 4), 3), minmax(0, 1fr));
+		gap: var(--souq-space-md);
+	}
+}
+
+@media (min-width: 1024px) {
+	.souq-recommend__grid {
+		grid-template-columns: repeat(var(--souq-rec-columns, 4), minmax(0, 1fr));
+	}
 }
 
 .souq-recommend__item.is-hidden-elsewhere {
 	display: none;
 }
 
-.souq-recommend__header {
+/* A card in the family of the product-card, but boxed: it sits on a raised
+   surface so the section reads as a deliberate shelf, not a second catalogue. */
+.souq-rec-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--souq-color-surface);
+	border: 1px solid var(--souq-color-hairline);
+	border-radius: var(--souq-radius-md);
+	transition:
+		transform var(--souq-duration-base) var(--souq-ease),
+		box-shadow var(--souq-duration-base) var(--souq-ease),
+		border-color var(--souq-duration-base) var(--souq-ease);
+}
+
+.souq-rec-card:hover,
+.souq-rec-card:focus-within {
+	transform: translateY(-3px);
+	border-color: color-mix(in oklab, var(--souq-color-ink) 22%, var(--souq-color-hairline));
+	box-shadow: var(--souq-shadow-hover);
+}
+
+.souq-rec-card__media {
+	position: relative;
+	overflow: hidden;
+	aspect-ratio: var(--souq-card-aspect);
+	background: var(--souq-color-hairline);
+}
+
+.souq-rec-card__image {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 600ms var(--souq-ease);
+}
+
+.souq-rec-card:hover .souq-rec-card__image {
+	transform: scale(1.04);
+}
+
+.souq-rec-card__badge {
+	position: absolute;
+	top: var(--souq-space-2xs);
+	left: var(--souq-space-2xs);
+}
+
+.souq-rec-card__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--souq-space-2xs);
+	padding: var(--souq-space-sm);
+}
+
+.souq-rec-card__title {
+	margin: 0;
+	font-family: var(--souq-font-body);
+	font-size: 0.75rem;
+	font-weight: 400;
+	line-height: 1.5;
+	text-transform: uppercase;
+	letter-spacing: var(--souq-tracking-label);
+	overflow-wrap: anywhere;
+}
+
+.souq-rec-card__title a {
+	color: var(--souq-color-ink);
+	text-decoration: none;
+}
+
+/* The whole card is the link, through the title. */
+.souq-rec-card__title a::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+}
+
+.souq-rec-card__title a:focus-visible {
+	outline: none;
+}
+
+.souq-rec-card:has(.souq-rec-card__title a:focus-visible) {
+	outline: 2px solid var(--souq-color-accent);
+	outline-offset: 2px;
+}
+
+.souq-rec-card__foot {
 	display: flex;
 	align-items: center;
-	gap: var(--souq-space-sm);
-	width: 100%;
-	padding: var(--souq-space-sm) 0;
-	background: none;
-	border: none;
-	cursor: pointer;
-	text-align: left;
+	justify-content: space-between;
+	gap: var(--souq-space-2xs);
+	margin-top: auto;
+}
+
+.souq-rec-card__price {
+	font-size: 0.875rem;
 	color: var(--souq-color-ink);
 }
 
-.souq-recommend__thumb {
+.souq-rec-card__price del {
+	margin-right: 0.35em;
+	font-size: 0.75rem;
+	color: var(--souq-color-muted);
+}
+
+.souq-rec-card__price ins {
+	text-decoration: none;
+}
+
+.souq-rec-card__go {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	flex-shrink: 0;
-	width: 3rem;
-	height: 3.75rem;
-	object-fit: cover;
-	border-radius: var(--souq-radius-sm);
+	width: 1.75rem;
+	height: 1.75rem;
+	border: 1px solid var(--souq-color-hairline);
+	border-radius: 999px;
+	color: var(--souq-color-ink);
+	transition:
+		background-color var(--souq-duration-base) var(--souq-ease),
+		color var(--souq-duration-base) var(--souq-ease),
+		border-color var(--souq-duration-base) var(--souq-ease);
 }
 
-.souq-recommend__name {
-	flex: 1;
-	min-width: 0;
-	overflow-wrap: anywhere;
-	font-size: 0.6875rem;
-	text-transform: uppercase;
-	letter-spacing: var(--souq-tracking-label);
+.souq-rec-card__go svg {
+	width: 0.75rem;
+	height: 0.75rem;
 }
 
-.souq-recommend__price {
+.souq-rec-card:hover .souq-rec-card__go,
+.souq-rec-card:focus-within .souq-rec-card__go {
+	background: var(--souq-color-ink);
+	border-color: var(--souq-color-ink);
+	color: var(--souq-color-ground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.souq-rec-card,
+	.souq-rec-card__image {
+		transition: none;
+	}
+
+	.souq-rec-card:hover,
+	.souq-rec-card:focus-within {
+		transform: none;
+	}
+
+	.souq-rec-card:hover .souq-rec-card__image {
+		transform: none;
+	}
+}
+
+/* --------------------------------------------------------------------------
+   Stars (read-only ratings), drawn from one mask so they follow the accent
+   -------------------------------------------------------------------------- */
+
+.souq-stars {
+	--souq-star-size: 1rem;
+	--souq-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.1 6.6 7 .8-5.2 4.8 1.5 7-6.4-3.7-6.4 3.7 1.5-7L1.9 9.4l7-.8z'/%3E%3C/svg%3E");
+	display: inline-block;
+	flex-shrink: 0;
+	width: calc(var(--souq-star-size) * 5);
+	height: var(--souq-star-size);
+	background: linear-gradient(
+		90deg,
+		var(--souq-color-accent) calc(var(--souq-rating, 0) / 5 * 100%),
+		var(--souq-color-hairline) 0
+	);
+	-webkit-mask: var(--souq-star) 0 0 / var(--souq-star-size) var(--souq-star-size) repeat-x;
+	mask: var(--souq-star) 0 0 / var(--souq-star-size) var(--souq-star-size) repeat-x;
+}
+
+.souq-product__rating {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--souq-space-2xs);
+	margin-bottom: var(--souq-space-2xs);
+	font-size: 0.75rem;
+	color: var(--souq-color-muted);
+	text-decoration: none;
+}
+
+.souq-product__rating:hover span {
+	color: var(--souq-color-ink);
+	text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Customer reviews
+   -------------------------------------------------------------------------- */
+
+.souq-reviews {
+	padding-top: var(--souq-space-2xl);
+	scroll-margin-top: var(--souq-space-xl);
+}
+
+.souq-reviews__layout {
+	display: grid;
+	gap: var(--souq-space-lg);
+	align-items: start;
+}
+
+@media (min-width: 860px) {
+	.souq-reviews__layout {
+		grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
+		gap: var(--souq-space-xl);
+	}
+
+	.souq-reviews__summary {
+		position: sticky;
+		top: var(--souq-space-lg);
+	}
+}
+
+.souq-reviews__summary {
+	padding: var(--souq-space-md);
+	background: var(--souq-color-surface);
+	border: 1px solid var(--souq-color-hairline);
+	border-radius: var(--souq-radius-md);
+}
+
+.souq-reviews__score {
+	margin: 0 0 var(--souq-space-3xs);
+	font-family: var(--souq-font-display);
+	font-size: 3rem;
+	font-weight: 300;
+	line-height: 1;
+}
+
+.souq-reviews__summary .souq-stars {
+	--souq-star-size: 1.125rem;
+}
+
+.souq-reviews__count {
+	margin: var(--souq-space-2xs) 0 0;
 	font-size: 0.8125rem;
 	color: var(--souq-color-muted);
 }
 
-.souq-recommend__chevron {
-	flex-shrink: 0;
-	width: 0.875rem;
-	height: 0.875rem;
+.souq-reviews__bars {
+	display: grid;
+	gap: var(--souq-space-3xs);
+	margin: var(--souq-space-md) 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: 0.75rem;
+}
+
+.souq-reviews__bars li {
+	display: grid;
+	grid-template-columns: 2rem 1fr 1.5rem;
+	align-items: center;
+	gap: var(--souq-space-2xs);
+}
+
+.souq-reviews__bar {
+	height: 0.375rem;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--souq-color-hairline);
+}
+
+.souq-reviews__bar > span {
+	display: block;
+	height: 100%;
+	background: var(--souq-color-accent);
+}
+
+.souq-reviews__bar-n {
+	text-align: right;
 	color: var(--souq-color-muted);
-	transition: transform var(--souq-duration-base) var(--souq-ease);
 }
 
-.souq-recommend__header[aria-expanded="true"] .souq-recommend__chevron {
-	transform: rotate(180deg);
+.souq-reviews__list {
+	margin: 0 0 var(--souq-space-lg);
+	padding: 0;
+	list-style: none;
+	border-top: 1px solid var(--souq-color-hairline);
 }
 
-.souq-recommend__panel {
-	padding-bottom: var(--souq-space-md);
+.souq-review {
+	padding: var(--souq-space-md) 0;
+	border-bottom: 1px solid var(--souq-color-hairline);
 }
 
-.souq-recommend__panel[hidden] {
-	display: none;
-}
-
-.souq-recommend__panel-inner {
+.souq-review__head {
 	display: flex;
-	gap: var(--souq-space-md);
-	padding-left: calc(3rem + var(--souq-space-sm));
+	align-items: center;
+	gap: var(--souq-space-sm);
+	margin-bottom: var(--souq-space-xs);
 }
 
-.souq-recommend__panel-image {
-	flex-shrink: 0;
-	width: 8rem;
-	aspect-ratio: var(--souq-card-aspect);
-	object-fit: cover;
+.souq-review__head .souq-stars {
+	margin-left: auto;
+}
+
+.souq-review__avatar {
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 999px;
+}
+
+.souq-review__author,
+.souq-review__date {
+	margin: 0;
+	font-size: 0.8125rem;
+}
+
+.souq-review__author {
+	font-weight: 500;
+}
+
+.souq-review__verified {
+	margin-left: var(--souq-space-2xs);
+	font-size: 0.6875rem;
+	font-weight: 400;
+	text-transform: uppercase;
+	letter-spacing: var(--souq-tracking-label);
+	color: var(--souq-color-accent);
+}
+
+.souq-review__date {
+	color: var(--souq-color-muted);
+}
+
+.souq-review__text p {
+	margin: 0 0 var(--souq-space-xs);
+	font-size: 0.9375rem;
+	line-height: 1.65;
+}
+
+.souq-review__text > :last-child {
+	margin-bottom: 0;
+}
+
+.souq-reviews__form-title {
+	margin: 0 0 var(--souq-space-sm);
+	font-family: var(--souq-font-display);
+	font-size: 1.5rem;
+	font-weight: 300;
+}
+
+.souq-reviews .comment-form {
+	display: grid;
+	gap: var(--souq-space-sm);
+	max-width: 36rem;
+}
+
+.souq-reviews .comment-form p {
+	margin: 0;
+}
+
+.souq-reviews .comment-form label {
+	display: block;
+	margin-bottom: var(--souq-space-3xs);
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	letter-spacing: var(--souq-tracking-label);
+	color: var(--souq-color-muted);
+}
+
+.souq-reviews .comment-form input[type="text"],
+.souq-reviews .comment-form input[type="email"],
+.souq-reviews .comment-form textarea {
+	width: 100%;
+	padding: 0.7rem 0.85rem;
+	font: inherit;
+	color: var(--souq-color-ink);
+	background: var(--souq-color-ground);
+	border: 1px solid var(--souq-color-hairline);
 	border-radius: var(--souq-radius-sm);
 }
 
-.souq-recommend__excerpt {
-	margin-bottom: var(--souq-space-sm);
+.souq-reviews .comment-form input:focus-visible,
+.souq-reviews .comment-form textarea:focus-visible {
+	outline: 2px solid var(--souq-color-accent);
+	outline-offset: 1px;
+}
+
+.souq-reviews .comment-form .comment-form-cookies-consent {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--souq-space-2xs);
+}
+
+.souq-reviews .comment-form .comment-form-cookies-consent label {
+	margin: 0;
+	font-size: 0.8125rem;
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+.souq-reviews .comment-form .required {
+	color: var(--souq-color-accent);
+}
+
+.souq-reviews__notice {
+	margin: 0;
+	padding: var(--souq-space-sm);
 	font-size: 0.875rem;
+	color: var(--souq-color-muted);
+	background: var(--souq-color-surface);
+	border-radius: var(--souq-radius-sm);
+}
+
+/* Star picker: radios in reverse source order so "hover/checked fills every
+   star before it" is a plain sibling selector, no script. */
+.souq-rate {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.souq-rate legend {
+	padding: 0;
+	margin-bottom: var(--souq-space-3xs);
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	letter-spacing: var(--souq-tracking-label);
 	color: var(--souq-color-muted);
 }
 
-@media (max-width: 640px) {
-	.souq-recommend__panel-inner {
-		flex-direction: column;
-		padding-left: 0;
-	}
+.souq-rate__stars {
+	display: inline-flex;
+	flex-direction: row-reverse;
+	justify-content: flex-end;
+}
+
+.souq-rate__stars input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.souq-rate__stars label {
+	width: 1.75rem;
+	height: 1.75rem;
+	margin: 0;
+	cursor: pointer;
+	background: var(--souq-color-hairline);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.1 6.6 7 .8-5.2 4.8 1.5 7-6.4-3.7-6.4 3.7 1.5-7L1.9 9.4l7-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.1 6.6 7 .8-5.2 4.8 1.5 7-6.4-3.7-6.4 3.7 1.5-7L1.9 9.4l7-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.souq-rate__stars input:checked ~ label,
+.souq-rate__stars label:hover,
+.souq-rate__stars label:hover ~ label {
+	background: var(--souq-color-accent);
+}
+
+.souq-rate__stars input:focus-visible + label {
+	outline: 2px solid var(--souq-color-ink);
+	outline-offset: 2px;
 }
 
 @media (max-width: 240px) {
@@ -745,19 +1133,5 @@
 	.souq-sticky-cta__button {
 		padding-inline: var(--souq-space-sm);
 		white-space: nowrap;
-	}
-
-	.souq-recommend__header {
-		gap: var(--souq-space-3xs);
-	}
-
-	.souq-recommend__thumb {
-		width: 2.5rem;
-		height: 3.125rem;
-	}
-
-	.souq-recommend__chevron {
-		width: 0.75rem;
-		height: 0.75rem;
 	}
 }
