@@ -1,7 +1,3 @@
-@import url('../../style.css');
-@import url('components.css');
-@import url('homepage.css');
-
 /* Block editor preview.
    Mirrors the v0.2 tokens so patterns look true-to-frontend while editing.
    These literals are an iframe fallback; editor assets add the current

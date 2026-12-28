@@ -13,8 +13,35 @@
    Archive header and toolbar
    ========================================================================== */
 
+/* The heading block always owns the space between itself and whatever comes
+   next (toolbar or the first row of products), so hiding the result count and
+   sorting never leaves the title sitting on top of the grid. Each Customizer
+   option below is a body class set in WooCommerce::archive_body_classes(). */
+body {
+	--souq-archive-title-size: clamp(1.75rem, 3.2vw, 2.25rem);
+	--souq-archive-header-gap: var(--souq-space-lg);
+	--souq-archive-gap-x: var(--souq-space-md);
+	--souq-archive-gap-y: var(--souq-space-lg);
+	--souq-archive-mobile-cols: 2;
+}
+
+.woocommerce-products-header {
+	margin-bottom: var(--souq-archive-header-gap);
+}
+
+/* Nothing inside (heading and description both switched off): no empty gap. */
+.woocommerce-products-header:not(:has(*)) {
+	display: none;
+}
+
 .woocommerce-products-header__title {
-	margin-bottom: var(--souq-space-2xs);
+	margin: 0 0 var(--souq-space-2xs);
+	font-size: var(--souq-archive-title-size);
+	line-height: 1.1;
+}
+
+.woocommerce-products-header__title:last-child {
+	margin-bottom: 0;
 }
 
 .woocommerce-products-header .term-description {
@@ -23,11 +50,31 @@
 	font-size: 0.9375rem;
 }
 
-/* Customizer: "Archive page heading" set to Centred. Targets WooCommerce's
-   own `.woocommerce-products-header` (the wrapper around the "Shop"/category
-   `<h1>` and its description) — not the result-count/sorting row below it,
-   which is a separate element and stays left-aligned regardless. */
-body.souq-archive-heading-center .woocommerce-products-header {
+.woocommerce-products-header .term-description > :last-child {
+	margin-bottom: 0;
+}
+
+/* Heading size */
+body.souq-archive-title-size-small  { --souq-archive-title-size: clamp(1.25rem, 2.2vw, 1.5rem); }
+body.souq-archive-title-size-large  { --souq-archive-title-size: clamp(2.5rem, 6vw, 4rem); }
+
+/* Space under the heading */
+body.souq-archive-header-spacing-compact  { --souq-archive-header-gap: var(--souq-space-md); }
+body.souq-archive-header-spacing-spacious { --souq-archive-header-gap: var(--souq-space-xl); }
+
+/* Line under the heading */
+body.souq-archive-header-divider .woocommerce-products-header {
+	padding-bottom: var(--souq-space-md);
+	border-bottom: 1px solid var(--souq-color-hairline);
+}
+
+/* Heading alignment: Centred. Targets WooCommerce's own
+   `.woocommerce-products-header` (the wrapper around the "Shop"/category
+   `<h1>` and its description), and the breadcrumb trail above it so the two
+   line up. The result-count/sorting row is separate; see "Result count and
+   sorting" below. */
+body.souq-archive-heading-center .woocommerce-products-header,
+body.souq-archive-heading-center .souq-breadcrumbs {
 	text-align: center;
 }
 
@@ -47,9 +94,19 @@ body.souq-archive-heading-center .woocommerce-products-header .term-description 
 	justify-content: space-between;
 	flex-wrap: wrap;
 	gap: var(--souq-space-sm);
-	margin-block: var(--souq-space-lg) var(--souq-space-lg);
+	margin-block: 0 var(--souq-space-lg);
 	padding-bottom: var(--souq-space-2xs);
 	border-bottom: 1px solid var(--souq-color-hairline);
+}
+
+body.souq-archive-toolbar-layout-left .souq-toolbar {
+	justify-content: flex-start;
+	gap: var(--souq-space-md);
+}
+
+body.souq-archive-toolbar-layout-center .souq-toolbar {
+	justify-content: center;
+	gap: var(--souq-space-md);
 }
 
 .woocommerce .souq-toolbar .woocommerce-result-count {
@@ -374,8 +431,8 @@ body.souq-archive-heading-center .woocommerce-products-header .term-description 
 	z-index: 2;
 }
 
-/* Ratings: out of scope for this pass (no reviews UX defined yet in
-   DESIGN.md); hidden rather than shipped half-styled. */
+/* WooCommerce's own star markup needs its icon font, which this theme does
+   not load; ratings are drawn by .souq-stars (product.css) instead. */
 .woocommerce .star-rating,
 .woocommerce .woocommerce-product-rating {
 	display: none;
@@ -386,8 +443,9 @@ body.souq-archive-heading-center .woocommerce-products-header .term-description 
 
 .woocommerce ul.products {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--souq-space-md);
+	grid-template-columns: repeat(var(--souq-archive-mobile-cols), minmax(0, 1fr));
+	column-gap: var(--souq-archive-gap-x);
+	row-gap: var(--souq-archive-gap-y);
 	list-style: none;
 	margin: 0;
 	padding: 0;
@@ -399,16 +457,35 @@ body.souq-archive-heading-center .woocommerce-products-header .term-description 
 	}
 }
 
-@media (min-width: 600px) {
+/* "Products per row" in the Customizer (--souq-grid-columns) now drives the
+   shop and category grids too; it used to only reach the homepage grid. */
+@media (min-width: 640px) {
 	.woocommerce ul.products {
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(min(3, var(--souq-grid-columns, 4)), minmax(0, 1fr));
 	}
 }
 
 @media (min-width: 1024px) {
 	.woocommerce ul.products {
-		grid-template-columns: repeat(4, 1fr);
+		grid-template-columns: repeat(var(--souq-grid-columns, 4), minmax(0, 1fr));
 	}
+}
+
+/* Space between products */
+body.souq-archive-grid-gap-compact { --souq-archive-gap-x: var(--souq-space-sm); --souq-archive-gap-y: var(--souq-space-md); }
+body.souq-archive-grid-gap-roomy   { --souq-archive-gap-x: var(--souq-space-lg); --souq-archive-gap-y: var(--souq-space-xl); }
+
+/* Products per row on phones */
+body.souq-archive-mobile-columns-1 { --souq-archive-mobile-cols: 1; }
+
+/* Product name and price: centred */
+body.souq-archive-card-align-center .woocommerce ul.products .souq-card__body {
+	text-align: center;
+}
+
+body.souq-archive-card-align-center .woocommerce ul.products .souq-card__meta {
+	flex-direction: column;
+	gap: var(--souq-space-3xs);
 }
 
 .woocommerce ul.products li.product {

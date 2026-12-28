@@ -107,7 +107,7 @@ class Recommended_Products {
 	}
 
 	public function save( $post_id ) {
-		if ( ! isset( $_POST['souq_recommended_nonce'] ) || ! wp_verify_nonce( $_POST['souq_recommended_nonce'], 'souq_save_recommended' ) ) {
+		if ( ! isset( $_POST['souq_recommended_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['souq_recommended_nonce'] ) ), 'souq_save_recommended' ) ) {
 			return;
 		}
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
@@ -137,16 +137,89 @@ class Recommended_Products {
 
 		$products = array();
 		foreach ( $ids as $id ) {
-			if ( 'publish' !== get_post_status( $id ) ) {
-				continue;
-			}
-			$product = wc_get_product( $id );
+			$product = self::get_showable_product( $id );
 			if ( $product ) {
 				$products[] = $product;
 			}
 		}
 
 		return $products;
+	}
+
+	/**
+	 * A product only when it may be shown to shoppers: published, visible in
+	 * the catalogue (not "Hidden"), not password-protected, in stock if the
+	 * store hides out-of-stock items, and not a bare variation.
+	 *
+	 * @param int $id Product ID.
+	 * @return \WC_Product|null
+	 */
+	private static function get_showable_product( $id ) {
+		$product = wc_get_product( $id );
+
+		if ( ! $product
+			|| $product->is_type( 'variation' )
+			|| 'publish' !== get_post_status( $id )
+			|| ! $product->is_visible()
+			|| post_password_required( $id )
+		) {
+			return null;
+		}
+
+		return $product;
+	}
+
+	/**
+	 * Tax query that keeps hidden and (optionally) out-of-stock products out of
+	 * auto-suggested lists.
+	 *
+	 * @return array
+	 */
+	private static function visibility_tax_query() {
+		$excluded = array( 'exclude-from-catalog' );
+		if ( 'yes' === get_option( 'woocommerce_hide_out_of_stock_items' ) ) {
+			$excluded[] = 'outofstock';
+		}
+
+		return array(
+			'taxonomy' => 'product_visibility',
+			'field'    => 'name',
+			'terms'    => $excluded,
+			'operator' => 'NOT IN',
+		);
+	}
+
+	/**
+	 * Random pick without `ORDER BY RAND()`, which sorts the whole result set
+	 * on every page view. Fetches a bounded candidate list of IDs, shuffles it
+	 * in PHP and keeps what is needed.
+	 *
+	 * @param array $query_args Extra get_posts() arguments.
+	 * @param int   $limit      How many IDs to return (-1 for all candidates).
+	 * @return int[]
+	 */
+	private static function random_ids( array $query_args, $limit ) {
+		$candidates = get_posts(
+			array_merge(
+				array(
+					'post_type'              => 'product',
+					'post_status'            => 'publish',
+					'has_password'           => false,
+					'posts_per_page'         => 200,
+					'orderby'                => 'ID',
+					'order'                  => 'DESC',
+					'fields'                 => 'ids',
+					'no_found_rows'          => true,
+					'update_post_term_cache' => false,
+					'update_post_meta_cache' => false,
+				),
+				$query_args
+			)
+		);
+
+		shuffle( $candidates );
+
+		return array_map( 'absint', -1 === (int) $limit ? $candidates : array_slice( $candidates, 0, (int) $limit ) );
 	}
 
 	/**
@@ -160,24 +233,19 @@ class Recommended_Products {
 	public static function get_pool_ids( $exclude = array(), $limit = -1 ) {
 		$exclude = array_unique( array_merge( array_map( 'absint', $exclude ), self::$shown_ids ) );
 
-		$ids = get_posts(
+		return self::random_ids(
 			array(
-				'post_type'      => 'product',
-				'post_status'    => 'publish',
-				'posts_per_page' => $limit,
-				'orderby'        => 'rand',
-				'fields'         => 'ids',
-				'post__not_in'   => $exclude,
-				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				'post__not_in' => $exclude,
+				'meta_query'   => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 					array(
 						'key'   => self::FLAG_META_KEY,
 						'value' => 'yes',
 					),
 				),
-			)
+				'tax_query'    => array( self::visibility_tax_query() ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+			),
+			$limit
 		);
-
-		return array_map( 'absint', $ids );
 	}
 
 	/**
@@ -221,7 +289,7 @@ class Recommended_Products {
 		if ( $remaining > 0 ) {
 			$pool_ids = self::get_pool_ids( $exclude_ids, $remaining );
 			foreach ( $pool_ids as $pool_id ) {
-				$pool_product = wc_get_product( $pool_id );
+				$pool_product = self::get_showable_product( $pool_id );
 				if ( $pool_product ) {
 					$products[]    = $pool_product;
 					$exclude_ids[] = $pool_id;
@@ -234,26 +302,24 @@ class Recommended_Products {
 			$term_ids = wc_get_product_term_ids( $product_id, 'product_cat' );
 
 			if ( ! empty( $term_ids ) ) {
-				$fallback_ids = get_posts(
+				$fallback_ids = self::random_ids(
 					array(
-						'post_type'      => 'product',
-						'post_status'    => 'publish',
-						'posts_per_page' => $remaining,
-						'orderby'        => 'rand',
-						'fields'         => 'ids',
-						'post__not_in'   => array_merge( $exclude_ids, self::$shown_ids ),
-						'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+						'post__not_in' => array_merge( $exclude_ids, self::$shown_ids ),
+						'tax_query'    => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+							'relation' => 'AND',
 							array(
 								'taxonomy' => 'product_cat',
 								'field'    => 'term_id',
 								'terms'    => $term_ids,
 							),
+							self::visibility_tax_query(),
 						),
-					)
+					),
+					$remaining
 				);
 
 				foreach ( $fallback_ids as $fallback_id ) {
-					$fallback_product = wc_get_product( $fallback_id );
+					$fallback_product = self::get_showable_product( $fallback_id );
 					if ( $fallback_product ) {
 						$products[] = $fallback_product;
 					}

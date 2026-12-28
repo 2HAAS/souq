@@ -299,7 +299,9 @@ class Size_Charts {
 	}
 
 	public function save_category_field( $term_id ) {
-		if ( isset( $_POST['souq_size_chart_id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		// WordPress verifies the term-form nonce before these hooks fire;
+		// the capability check keeps the save safe if they are ever triggered elsewhere.
+		if ( isset( $_POST['souq_size_chart_id'] ) && current_user_can( 'edit_term', $term_id ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			update_term_meta( $term_id, 'souq_size_chart_id', absint( $_POST['souq_size_chart_id'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		}
 	}

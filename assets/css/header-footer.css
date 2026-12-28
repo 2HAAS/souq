@@ -620,13 +620,7 @@ a.souq-announcement__item:hover {
 	padding-top: var(--souq-space-md);
 }
 
-/* Flex-wrap rather than a grid with a fixed track count: the brand column
-   is optional, and the columns after it are generic widget areas a merchant
-   can populate with any number of Navigation Menu / Paragraph / Custom HTML
-   blocks (see souq_widgets_init()). A fixed grid-template-columns has to
-   guess the count in advance, and guesses wrong the moment a shop adds a
-   third column or leaves one empty — flex-wrap lays out however many are
-   actually there and drops to one per row on narrow screens on its own. */
+/* Keep the footer navigation flexible on narrow screens. */
 .souq-footer__main {
 	display: flex;
 	flex-wrap: wrap;
@@ -642,17 +636,6 @@ a.souq-announcement__item:hover {
 .souq-footer__col {
 	flex: 1 1 10rem;
 	min-width: 0;
-}
-
-.souq-footer .souq-wordmark--footer .souq-wordmark__text {
-	font-size: 1.5rem;
-}
-
-.souq-footer__tagline {
-	margin-top: var(--souq-space-2xs);
-	max-width: 30ch;
-	font-size: 0.8125rem;
-	color: var(--souq-color-muted);
 }
 
 .souq-footer__heading {
@@ -686,20 +669,6 @@ a.souq-announcement__item:hover {
 	color: var(--souq-color-ink);
 }
 
-.souq-footer__social {
-	display: flex;
-	gap: var(--souq-space-sm);
-}
-
-.souq-footer__social a {
-	color: var(--souq-color-ink);
-}
-
-/* WordPress's own core Social Icons block, for a footer column — the
-   flexible way to link any platform (not just the three the Customizer's
-   Connect fields cover). Its default styling is filled colour circles per
-   network, which reads loud against the rest of the quiet footer; restyled
-   to match .souq-footer__social above: plain ink-coloured glyphs, no fill. */
 .souq-footer__col .wp-block-social-links {
 	gap: var(--souq-space-sm) !important;
 	margin: 0;
@@ -732,8 +701,6 @@ a.souq-announcement__item:hover {
 	color: var(--souq-color-muted) !important;
 }
 
-/* A footer column can hold more than one widget stacked (e.g. an
-   introduction paragraph above a menu) — space them apart. */
 .souq-footer-widget {
 	margin-bottom: var(--souq-space-md);
 }
@@ -742,9 +709,6 @@ a.souq-announcement__item:hover {
 	margin-bottom: 0;
 }
 
-/* Introduction text, or any other Paragraph/Custom HTML block dropped into a
-   footer column, reads at the same quiet size as the rest of the footer
-   rather than the block editor's default body copy size. */
 .souq-footer__col p {
 	margin: 0 0 var(--souq-space-sm);
 	font-size: 0.8125rem;
@@ -755,10 +719,6 @@ a.souq-announcement__item:hover {
 	margin-bottom: 0;
 }
 
-/* Navigation Menu blocks — the flexible way to add a second, third, or
-   duplicate menu (Terms, Returns, the primary menu again) to any column,
-   any number of times, styled to match the legacy wp_nav_menu() output
-   above so the two are visually indistinguishable. */
 .souq-footer__col .wp-block-navigation {
 	display: block;
 }
@@ -784,10 +744,6 @@ a.souq-announcement__item:hover {
 	color: var(--souq-color-ink);
 }
 
-.souq-footer__social a:hover {
-	opacity: 0.6;
-}
-
 .souq-footer__bottom {
 	display: flex;
 	flex-wrap: wrap;
@@ -796,6 +752,42 @@ a.souq-announcement__item:hover {
 	gap: var(--souq-space-sm);
 	padding-block: var(--souq-space-sm) var(--souq-space-lg);
 	border-top: 1px solid var(--souq-color-hairline);
+}
+
+.souq-footer-bottom-widget {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 0.75rem;
+	color: var(--souq-color-muted);
+}
+
+.souq-footer-bottom-widget__title {
+	margin: 0;
+	font-size: inherit;
+	font-weight: 400;
+}
+
+.souq-footer-bottom-widget p {
+	margin: 0;
+}
+
+.souq-footer-bottom-widget ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--souq-space-md);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.souq-footer-bottom-widget a {
+	font-size: inherit;
+	text-decoration: none;
+	color: var(--souq-color-muted);
+}
+
+.souq-footer-bottom-widget a:hover {
+	color: var(--souq-color-ink);
 }
 
 .souq-footer__copy {

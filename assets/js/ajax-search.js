@@ -22,7 +22,19 @@
 		function escapeHtml( str ) {
 			const div = document.createElement( 'div' );
 			div.textContent = str;
-			return div.innerHTML;
+			// textContent→innerHTML escapes <, > and &; quotes are escaped
+			// too because results are also placed inside attribute values.
+			return div.innerHTML.replace( /"/g, '&quot;' ).replace( /'/g, '&#39;' );
+		}
+
+		// Only allow http(s) URLs into href/src (blocks javascript: etc.).
+		function safeUrl( value ) {
+			try {
+				const parsed = new URL( String( value || '' ), window.location.href );
+				return ( 'http:' === parsed.protocol || 'https:' === parsed.protocol ) ? parsed.href : '#';
+			} catch ( e ) {
+				return '#';
+			}
 		}
 
 		function renderLoading() {
@@ -49,13 +61,13 @@
 				.map( function ( product ) {
 					return (
 						'<li>' +
-						'<a class="souq-search-result" href="' + product.url + '">' +
-						'<img class="souq-search-result__thumb" src="' + product.thumbnail + '" alt="" loading="lazy" width="48" height="60">' +
+						'<a class="souq-search-result" href="' + escapeHtml( safeUrl( product.url ) ) + '">' +
+						'<img class="souq-search-result__thumb" src="' + escapeHtml( safeUrl( product.thumbnail ) ) + '" alt="" loading="lazy" width="48" height="60">' +
 						'<span class="souq-search-result__body">' +
 						'<span class="souq-search-result__name">' + escapeHtml( product.name ) + '</span>' +
 						'<span class="souq-search-result__meta">' + escapeHtml( product.category || '' ) + '</span>' +
 						'</span>' +
-						'<span class="souq-search-result__price">' + product.price_html + '</span>' +
+						'<span class="souq-search-result__price">' + escapeHtml( product.price_html || '' ) + '</span>' +
 						'</a>' +
 						'</li>'
 					);

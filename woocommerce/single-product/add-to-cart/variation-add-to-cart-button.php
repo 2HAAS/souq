@@ -7,6 +7,8 @@
  * which is the expected shortcut in apparel retail.
  *
  * @package Souq
+ *
+ * @version 10.5.2
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -34,7 +36,7 @@ global $product;
 		do_action( 'woocommerce_after_add_to_cart_quantity' );
 		?>
 
-		<?php $is_pre_order = function_exists( '\Souq\Pre_Order::is_pre_order' ) && \Souq\Pre_Order::is_pre_order( $product ); ?>
+		<?php $is_pre_order = class_exists( '\Souq\Pre_Order' ) && \Souq\Pre_Order::is_pre_order( $product ); ?>
 		<button type="submit" class="single_add_to_cart_button button alt souq-btn souq-btn--primary"<?php echo $is_pre_order ? ' data-souq-pre-order="yes"' : ''; ?>>
 			<?php echo souq_icon( 'cart' ); ?>
 			<span><?php echo esc_html( $product->single_add_to_cart_text() ); ?></span>

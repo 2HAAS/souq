@@ -33,7 +33,10 @@ class Block_Patterns {
 
 	private function __construct() {
 		add_action( 'init', array( $this, 'register' ) );
-		add_action( 'rest_api_init', array( $this, 'register_newsletter_route' ) );
+		// The theme no longer collects newsletter sign-ups (that belongs to a
+		// mailing-list plugin). Pages saved with the old pattern still carry its
+		// form; hide it so it can't submit email addresses into the page URL.
+		add_filter( 'render_block', array( $this, 'hide_legacy_newsletter' ), 10, 2 );
 	}
 
 	/**
@@ -117,7 +120,6 @@ class Block_Patterns {
 			$this->categories_markup(),
 			$this->product_grid_markup(),
 			$this->band_markup(),
-			$this->newsletter_markup(),
 		);
 
 		return implode( "\n\n", array_filter( array_map( 'trim', $sections ) ) );
@@ -134,7 +136,6 @@ class Block_Patterns {
 			'featured-categories' => array( __( 'Souq: Category Tiles', 'souq' ), $this->categories_markup() ),
 			'product-grid'        => array( __( 'Souq: Product Grid', 'souq' ), $this->product_grid_markup() ),
 			'editorial-band'      => array( __( 'Souq: Editorial Promise Band', 'souq' ), $this->band_markup() ),
-			'newsletter'          => array( __( 'Souq: Newsletter', 'souq' ), $this->newsletter_markup() ),
 		);
 
 		foreach ( $patterns as $slug => $pattern ) {
@@ -152,20 +153,26 @@ class Block_Patterns {
 	/**
 	 * Cinematic full-bleed hero with the brand name set very large and widely
 	 * letterspaced over the photograph.
+	 *
+	 * The cover HTML must match the block's save() output exactly or the editor
+	 * reports it as invalid: image before overlay, wp-image-{id} on the image,
+	 * dimRatio in tens (50 is the default and prints no numbered class), and
+	 * has-text-color on any text block with a custom colour.
 	 */
 	private function hero_markup() {
 		// Landscape crop: a 4:5 product shot cropped into a wide hero shows
 		// only a flat horizontal slice of the garment.
-		$image   = $this->image( 0, 'placeholder-hero.svg', 'hero-banner', 'souq-hero' );
-		$id_attr = $image['id'] ? ',"id":' . $image['id'] : '';
+		$image    = $this->image( 0, 'placeholder-hero.svg', 'hero-banner', 'souq-hero' );
+		$id_attr  = $image['id'] ? ',"id":' . $image['id'] : '';
+		$id_class = $image['id'] ? ' wp-image-' . $image['id'] : '';
 
-		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":25,"overlayColor":"ink","minHeight":78,"minHeightUnit":"vh","align":"full","className":"souq-hero","style":{"spacing":{"padding":{"top":"0","bottom":"0","left":"0","right":"0"}}}} -->
-<div class="wp-block-cover alignfull souq-hero" style="padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;min-height:78vh"><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim-25 has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><div class="wp-block-cover__inner-container">
+		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":50,"overlayColor":"ink","minHeight":78,"minHeightUnit":"vh","align":"full","className":"souq-hero","style":{"spacing":{"padding":{"top":"0","bottom":"0","left":"0","right":"0"}}}} -->
+<div class="wp-block-cover alignfull souq-hero" style="padding-top:0;padding-right:0;padding-bottom:0;padding-left:0;min-height:78vh"><img class="wp-block-cover__image-background' . $id_class . '" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim"></span><div class="wp-block-cover__inner-container">
 <!-- wp:heading {"textAlign":"center","level":1,"className":"souq-hero__wordmark","style":{"color":{"text":"#fdfaf3"}}} -->
-<h1 class="wp-block-heading has-text-align-center souq-hero__wordmark" style="color:#fdfaf3">' . esc_html( get_bloginfo( 'name' ) ) . '</h1>
+<h1 class="wp-block-heading has-text-align-center souq-hero__wordmark has-text-color" style="color:#fdfaf3">' . esc_html( get_bloginfo( 'name' ) ) . '</h1>
 <!-- /wp:heading -->
 <!-- wp:paragraph {"align":"center","className":"souq-hero__tagline","style":{"color":{"text":"#fdfaf3"}}} -->
-<p class="has-text-align-center souq-hero__tagline" style="color:#fdfaf3">' . esc_html__( 'Everyday pieces, quietly considered', 'souq' ) . '</p>
+<p class="has-text-align-center souq-hero__tagline has-text-color" style="color:#fdfaf3">' . esc_html__( 'Everyday pieces, quietly considered', 'souq' ) . '</p>
 <!-- /wp:paragraph -->
 <!-- wp:buttons {"layout":{"type":"flex","justifyContent":"center"}} -->
 <div class="wp-block-buttons"><!-- wp:button -->
@@ -241,8 +248,9 @@ class Block_Patterns {
 	 * separated by hairline rules.
 	 */
 	private function band_markup() {
-		$image   = $this->image( 2, 'placeholder-banner.svg', 'promise-band', 'souq-banner' );
-		$id_attr = $image['id'] ? ',"id":' . $image['id'] : '';
+		$image    = $this->image( 2, 'placeholder-banner.svg', 'promise-band', 'souq-banner' );
+		$id_attr  = $image['id'] ? ',"id":' . $image['id'] : '';
+		$id_class = $image['id'] ? ' wp-image-' . $image['id'] : '';
 
 		$promises = array(
 			__( 'Considered design', 'souq' ),
@@ -254,92 +262,42 @@ class Block_Patterns {
 		foreach ( $promises as $promise ) {
 			$columns .= '<!-- wp:column -->
 <div class="wp-block-column"><!-- wp:paragraph {"align":"center","className":"souq-band__item","style":{"color":{"text":"#fdfaf3"}}} -->
-<p class="has-text-align-center souq-band__item" style="color:#fdfaf3">' . esc_html( $promise ) . '</p>
+<p class="has-text-align-center souq-band__item has-text-color" style="color:#fdfaf3">' . esc_html( $promise ) . '</p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:column -->';
 		}
 
-		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":45,"overlayColor":"ink","minHeight":34,"minHeightUnit":"vh","align":"full","className":"souq-band"} -->
-<div class="wp-block-cover alignfull souq-band" style="min-height:34vh"><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim-40 has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><div class="wp-block-cover__inner-container">
+		return '<!-- wp:cover {"url":"' . esc_url( $image['url'] ) . '"' . $id_attr . ',"dimRatio":40,"overlayColor":"ink","minHeight":34,"minHeightUnit":"vh","align":"full","className":"souq-band"} -->
+<div class="wp-block-cover alignfull souq-band" style="min-height:34vh"><img class="wp-block-cover__image-background' . $id_class . '" alt="" src="' . esc_url( $image['url'] ) . '" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-ink-background-color has-background-dim-40 has-background-dim"></span><div class="wp-block-cover__inner-container">
 <!-- wp:columns {"className":"souq-band__row"} -->
 <div class="wp-block-columns souq-band__row">' . $columns . '</div>
 <!-- /wp:columns --></div></div>
 <!-- /wp:cover -->';
 	}
 
-	private function newsletter_markup() {
-		$html  = '<div class="souq-newsletter">';
-		$html .= '<h2 class="souq-section-heading">' . esc_html__( 'Join the list', 'souq' ) . '</h2>';
-		$html .= '<p class="souq-newsletter__intro">' . esc_html__( 'New arrivals and restocks, once a fortnight.', 'souq' ) . '</p>';
-		$html .= '<form class="souq-newsletter__form" data-souq-newsletter>';
-		$html .= '<label class="screen-reader-text" for="souq-newsletter-email">' . esc_html__( 'Email address', 'souq' ) . '</label>';
-		$html .= '<input class="souq-input" type="email" id="souq-newsletter-email" name="email" required placeholder="' . esc_attr__( 'you@example.com', 'souq' ) . '">';
-		$html .= '<button type="submit" class="souq-btn souq-btn--primary">' . esc_html__( 'Subscribe', 'souq' ) . '</button>';
-		$html .= '</form>';
-		$html .= '<p class="souq-newsletter__status" data-souq-newsletter-status role="status" aria-live="polite"></p>';
-		$html .= '</div>';
-
-		return '<!-- wp:group {"align":"full","className":"souq-section souq-section--surface","layout":{"type":"constrained"}} -->
-<div class="wp-block-group alignfull souq-section souq-section--surface">
-<!-- wp:html -->' . $html . '<!-- /wp:html --></div>
-<!-- /wp:group -->';
-	}
-
 	private function shop_url() {
 		return function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' );
 	}
 
-	/* ---------------------------------------------------------------------
-	   Newsletter endpoint
-	   --------------------------------------------------------------------- */
-
-	public function register_newsletter_route() {
-		register_rest_route(
-			'souq/v1',
-			'/newsletter',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( $this, 'handle_newsletter_signup' ),
-				'permission_callback' => '__return_true',
-				'args'                => array(
-					'email' => array(
-						'required'          => true,
-						'sanitize_callback' => 'sanitize_email',
-					),
-				),
-			)
-		);
-	}
-
-	public function handle_newsletter_signup( \WP_REST_Request $request ) {
-		$email = $request->get_param( 'email' );
-
-		if ( ! is_email( $email ) ) {
-			return new \WP_Error( 'souq_invalid_email', __( 'Please enter a valid email address.', 'souq' ), array( 'status' => 400 ) );
+	/**
+	 * Drop the removed newsletter section from content saved before its removal.
+	 *
+	 * @param string $content Rendered block HTML.
+	 * @param array  $block   Parsed block.
+	 * @return string
+	 */
+	public function hide_legacy_newsletter( $content, $block ) {
+		if ( ! in_array( $block['blockName'] ?? '', array( 'core/group', 'core/html' ), true ) ) {
+			return $content;
 		}
-
-		$existing = get_posts(
-			array(
-				'post_type'      => 'souq_subscriber',
-				'post_status'    => 'private',
-				'title'          => $email,
-				'posts_per_page' => 1,
-				'fields'         => 'ids',
-			)
-		);
-
-		if ( ! empty( $existing ) ) {
-			return rest_ensure_response( array( 'message' => __( 'You are already on the list.', 'souq' ) ) );
+		if ( false === strpos( $content, 'data-souq-newsletter' ) ) {
+			return $content;
 		}
-
-		wp_insert_post(
-			array(
-				'post_type'   => 'souq_subscriber',
-				'post_title'  => $email,
-				'post_status' => 'private',
-			)
-		);
-
-		return rest_ensure_response( array( 'message' => __( 'Thank you. You are on the list.', 'souq' ) ) );
+		// A group is only dropped when it is the pattern's own wrapper, so an
+		// outer group holding other sections keeps them.
+		if ( 'core/group' === $block['blockName'] && 1 !== count( $block['innerBlocks'] ?? array() ) ) {
+			return $content;
+		}
+		return '';
 	}
 }

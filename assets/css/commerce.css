@@ -1291,55 +1291,6 @@
    Order received / confirmation
    -------------------------------------------------------------------------- */
 
-.souq-order-custom-fields {
-	max-width: 52rem;
-	margin-top: var(--souq-space-lg);
-}
-
-.souq-order-custom-fields h2 {
-	margin-bottom: var(--souq-space-2xs);
-	font-family: var(--souq-font-display);
-	font-size: 1.375rem;
-	font-weight: 300;
-}
-
-.souq-order-custom-fields__list {
-	margin: 0;
-	border-top: 1px solid var(--souq-color-hairline);
-}
-
-.souq-order-custom-fields__item {
-	display: grid;
-	grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 1.3fr);
-	gap: var(--souq-space-md);
-	padding-block: var(--souq-space-sm);
-	border-bottom: 1px solid var(--souq-color-hairline);
-}
-
-.souq-order-custom-fields__item dt {
-	color: var(--souq-color-muted);
-	font-size: 0.6875rem;
-	font-weight: 500;
-	letter-spacing: var(--souq-tracking-label);
-	text-transform: uppercase;
-}
-
-.souq-order-custom-fields__item dd {
-	min-width: 0;
-	margin: 0;
-	color: var(--souq-color-ink);
-	font-size: 0.9375rem;
-	line-height: 1.5;
-	overflow-wrap: anywhere;
-}
-
-@media (max-width: 600px) {
-	.souq-order-custom-fields__item {
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--souq-space-3xs);
-	}
-}
-
 .souq-order {
 	max-width: 52rem;
 }
@@ -1436,6 +1387,7 @@
 	font-size: 0.75rem;
 }
 
+.souq-order .souq-order__step-title,
 .souq-order__step-title {
 	font-family: var(--souq-font-body);
 	font-size: 0.6875rem;
@@ -1459,6 +1411,46 @@
 
 .souq-order__failed-note {
 	max-width: var(--souq-measure);
+	color: var(--souq-color-muted);
+}
+
+/* Editable order pages (Souq > Order Pages) bring their own heading, so the
+   template's page title would be a second one. */
+.souq-page:has(> .souq-page__content .souq-order--page) > h1 {
+	display: none;
+}
+
+.souq-order__next {
+	margin-bottom: var(--souq-space-xl);
+}
+
+.souq-order__details {
+	margin-top: var(--souq-space-lg);
+}
+
+.souq-order__message {
+	max-width: var(--souq-measure);
+	margin-bottom: var(--souq-space-md);
+	padding: var(--souq-space-sm);
+	background: var(--souq-color-accent-soft);
+	border-radius: var(--souq-radius-md);
+	color: var(--souq-color-accent-deep);
+}
+
+.souq-order__message p {
+	margin: 0;
+}
+
+.souq-order__message p + p {
+	margin-top: var(--souq-space-2xs);
+}
+
+.souq-order table.shop_table th {
+	text-align: start;
+}
+
+.souq-order__preview-note {
+	font-size: 0.875rem;
 	color: var(--souq-color-muted);
 }
 

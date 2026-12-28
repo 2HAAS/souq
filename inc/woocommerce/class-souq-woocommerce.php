@@ -18,9 +18,6 @@ class WooCommerce {
 
 	private static $instance = null;
 
-	/** @see toolbar_start() — whether the row has anything to show at all. */
-	private $show_result_count = true;
-	private $show_sorting      = true;
 	private $checkout_order_note_enabled = null;
 	private $checkout_order_comments     = null;
 
@@ -36,6 +33,9 @@ class WooCommerce {
 			return;
 		}
 
+		// The coupon form is printed once, inside the order summary, by
+		// woocommerce/checkout/review-order.php; drop WooCommerce's default
+		// placement above the checkout form so it doesn't appear twice.
 		remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_coupon_form', 10 );
 		remove_action( 'woocommerce_checkout_order_review', 'woocommerce_checkout_payment', 20 );
 		add_action( 'woocommerce_checkout_after_customer_details', array( $this, 'render_checkout_shipping_methods' ), 10 );
@@ -61,9 +61,15 @@ class WooCommerce {
 		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_output_related_products', 20 );
 		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_upsell_display', 15 );
 
-		// Ratings/reviews have no defined UX yet (out of scope this pass);
-		// drop the hook rather than ship a half-styled empty stars row.
-		remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_rating', 10 );
+		// Reviews are a switch in Souq → Settings (Product_Page_Settings). Off:
+		// the stars row is dropped. On: the stars stay in the summary and the
+		// review list + form render beneath the product (render_reviews()).
+		if ( ! Product_Page_Settings::enabled( 'reviews' ) ) {
+			remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_rating', 10 );
+		} else {
+			add_action( 'woocommerce_single_product_summary', array( $this, 'render_summary_rating' ), 10 );
+			add_action( 'woocommerce_after_single_product_summary', array( $this, 'render_reviews' ), 4 );
+		}
 
 		// The summary column is rebuilt for apparel: short description and
 		// meta are folded into the accordion, so their default placements go.
@@ -75,6 +81,10 @@ class WooCommerce {
 		remove_action( 'woocommerce_after_single_product_summary', 'woocommerce_output_product_data_tabs', 10 );
 
 		add_action( 'woocommerce_single_product_summary', array( $this, 'render_details_accordion' ), 45 );
+
+		// The price block above the buy box follows the selected variation
+		// (see assets/js/product.js).
+		add_filter( 'woocommerce_available_variation', array( $this, 'add_variation_price_block' ), 30, 3 );
 
 		// The recommendations section beneath the product page — Customizer-
 		// controlled (souq_show_recommendations and siblings, in the
@@ -88,33 +98,41 @@ class WooCommerce {
 
 		add_action( 'template_redirect', array( $this, 'maybe_drop_product_breadcrumb' ) );
 
-		// Breadcrumbs are a Customizer toggle (souq_archive_show_breadcrumbs);
-		// the product page always drops its own regardless, handled above.
-		if ( ! get_theme_mod( 'souq_archive_show_breadcrumbs', true ) ) {
-			remove_action( 'woocommerce_before_main_content', 'woocommerce_breadcrumb', 20 );
-		}
+		// Breadcrumbs are a Customizer toggle (souq_archive_show_breadcrumbs),
+		// read live in maybe_breadcrumb() — not here — so the Customizer's
+		// unsaved preview value (only honoured once template_redirect has run)
+		// takes effect without needing Publish. The product page always drops
+		// its own regardless (maybe_drop_product_breadcrumb() below).
+		remove_action( 'woocommerce_before_main_content', 'woocommerce_breadcrumb', 20 );
+		add_action( 'woocommerce_before_main_content', array( $this, 'maybe_breadcrumb' ), 20 );
 
 		// Result count and sorting dropdown are independent Customizer toggles
 		// (souq_archive_show_result_count / souq_archive_show_sorting) — either
-		// can be hidden without the other. toolbar_start()/toolbar_end() below
-		// only print the wrapping row at all if at least one of them will.
-		$this->show_result_count = get_theme_mod( 'souq_archive_show_result_count', true );
-		$this->show_sorting      = get_theme_mod( 'souq_archive_show_sorting', true );
+		// can be hidden without the other. Both stay hooked and read their
+		// setting live, same reason as the breadcrumb above; toolbar_start()/
+		// toolbar_end() buffer the output and drop the wrapping row entirely
+		// when neither prints anything.
+		remove_action( 'woocommerce_before_shop_loop', 'woocommerce_result_count', 20 );
+		remove_action( 'woocommerce_before_shop_loop', 'woocommerce_catalog_ordering', 30 );
+		add_action( 'woocommerce_before_shop_loop', array( $this, 'toolbar_start' ), 15 );
+		add_action( 'woocommerce_before_shop_loop', array( $this, 'maybe_result_count' ), 20 );
+		add_action( 'woocommerce_before_shop_loop', array( $this, 'maybe_catalog_ordering' ), 30 );
+		add_action( 'woocommerce_before_shop_loop', array( $this, 'toolbar_end' ), 35 );
 
-		if ( ! $this->show_result_count ) {
-			remove_action( 'woocommerce_before_shop_loop', 'woocommerce_result_count', 20 );
-		}
-		if ( ! $this->show_sorting ) {
-			remove_action( 'woocommerce_before_shop_loop', 'woocommerce_catalog_ordering', 30 );
-		}
+		// Every shop & archive look option (heading alignment and size,
+		// spacing, toolbar layout, grid gap, phone columns, card alignment)
+		// is a body class, since WooCommerce's own archive-product.php renders
+		// `.woocommerce-products-header` with no class filter to hook. The
+		// stylesheet (woocommerce.css) keys off these classes.
+		add_filter( 'body_class', array( $this, 'archive_body_classes' ) );
 
-		// The archive page heading ("Shop", or a category name) is a
-		// Customizer alignment toggle (souq_archive_heading_align) — applied
-		// as a body class since WooCommerce's own archive-product.php template
-		// renders `.woocommerce-products-header` with no class filter to hook.
-		if ( 'center' === get_theme_mod( 'souq_archive_heading_align', 'left' ) ) {
-			add_filter( 'body_class', array( $this, 'add_centered_heading_body_class' ) );
-		}
+		// Heading and description switches, read live for the same reason as
+		// the breadcrumb/toolbar above.
+		add_filter( 'woocommerce_show_page_title', array( $this, 'maybe_show_page_title' ) );
+		remove_action( 'woocommerce_archive_description', 'woocommerce_taxonomy_archive_description', 10 );
+		remove_action( 'woocommerce_archive_description', 'woocommerce_product_archive_description', 10 );
+		add_action( 'woocommerce_archive_description', array( $this, 'maybe_archive_description' ), 10 );
+		add_filter( 'loop_shop_per_page', array( $this, 'products_per_page' ), 20 );
 
 		// WooCommerce's "Enable debug mode" shipping setting prints a raw
 		// "Customer matched zone ..." notice on any normal page load that
@@ -153,15 +171,6 @@ class WooCommerce {
 		add_filter( 'woocommerce_add_to_cart_fragments', array( $this, 'cart_count_fragment' ) );
 		add_filter( 'woocommerce_breadcrumb_defaults', array( $this, 'breadcrumb_defaults' ) );
 
-		// Wrap the archive's result count and sorting control in one toolbar
-		// row. By default they stack on the left, leaving most of the row
-		// empty and squeezing the controls against the grid. Skipped entirely
-		// when both are hidden, rather than printing an empty bordered strip.
-		if ( $this->show_result_count || $this->show_sorting ) {
-			add_action( 'woocommerce_before_shop_loop', array( $this, 'toolbar_start' ), 15 );
-			add_action( 'woocommerce_before_shop_loop', array( $this, 'toolbar_end' ), 35 );
-		}
-
 		add_filter( 'woocommerce_enqueue_styles', '__return_empty_array' );
 	}
 
@@ -179,6 +188,66 @@ class WooCommerce {
 		echo '</div>';
 	}
 
+	/**
+	 * "Save X" badge for a product that is shown with a struck-through regular
+	 * price. Empty when there is no single, unambiguous saving to quote (not on
+	 * sale, grouped product, or variations priced differently).
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @return string
+	 */
+	public static function get_savings_badge( $product ) {
+		if ( ! $product instanceof \WC_Product || ! $product->is_on_sale() || '' === $product->get_price_html() ) {
+			return '';
+		}
+
+		if ( $product->is_type( 'variable' ) ) {
+			$regular = $product->get_variation_regular_price( 'min', true );
+			$current = $product->get_variation_price( 'min', true );
+
+			if ( $regular !== $product->get_variation_regular_price( 'max', true )
+				|| $current !== $product->get_variation_price( 'max', true ) ) {
+				return '';
+			}
+		} else {
+			if ( '' === $product->get_regular_price() || '' === $product->get_price() ) {
+				return '';
+			}
+
+			// Same tax display setting as the two prices beside the badge.
+			$regular = wc_get_price_to_display( $product, array( 'price' => $product->get_regular_price() ) );
+			$current = wc_get_price_to_display( $product );
+		}
+
+		$saving = round( (float) $regular - (float) $current, wc_get_price_decimals() );
+		if ( $saving <= 0 ) {
+			return '';
+		}
+
+		$decimals = floor( $saving ) === $saving ? 0 : wc_get_price_decimals();
+
+		return sprintf(
+			'<span class="souq-save">%s</span>',
+			/* translators: %s: amount saved, formatted as a price. */
+			sprintf( esc_html__( 'Save %s', 'souq' ), wc_price( $saving, array( 'decimals' => $decimals ) ) )
+		);
+	}
+
+	/**
+	 * Gives the variation form the full price block for each variation. Core's
+	 * own `price_html` is empty when all variations cost the same, so it can't
+	 * be reused for this.
+	 *
+	 * @param array                 $data      Variation data.
+	 * @param \WC_Product_Variable  $product   Parent product.
+	 * @param \WC_Product_Variation $variation Variation.
+	 * @return array
+	 */
+	public function add_variation_price_block( $data, $product, $variation ) {
+		$data['souq_price_html'] = $variation->get_price_html() . self::get_savings_badge( $variation );
+		return $data;
+	}
+
 	public function render_details_accordion() {
 		get_template_part( 'template-parts/product/details-accordion' );
 	}
@@ -187,16 +256,137 @@ class WooCommerce {
 		get_template_part( 'template-parts/product/recommended-products' );
 	}
 
+	/**
+	 * The stars + "(3 reviews)" link under the product title. Only hooked
+	 * when reviews are switched on.
+	 */
+	public function render_summary_rating() {
+		global $product;
+
+		if ( ! $product instanceof \WC_Product || ! wc_review_ratings_enabled() ) {
+			return;
+		}
+
+		$count = (int) $product->get_review_count();
+		if ( ! $count ) {
+			return;
+		}
+
+		echo '<a class="souq-product__rating" href="#souq-reviews">';
+		souq_render_stars( (float) $product->get_average_rating() );
+		echo '<span>' . esc_html( sprintf( /* translators: %s: review count */ _n( '%s review', '%s reviews', $count, 'souq' ), number_format_i18n( $count ) ) ) . '</span></a>';
+	}
+
+	public function render_reviews() {
+		get_template_part( 'template-parts/product/reviews' );
+	}
+
 	public function toolbar_start() {
-		echo '<div class="souq-toolbar">';
+		ob_start();
 	}
 
 	/**
-	 * @see __construct() — filters `body_class`.
+	 * @see __construct() — hooked unconditionally; reads the Customizer
+	 * setting live so a toggle updates the preview before Publish.
 	 */
-	public function add_centered_heading_body_class( $classes ) {
-		$classes[] = 'souq-archive-heading-center';
+	public function maybe_result_count() {
+		if ( get_theme_mod( 'souq_archive_show_result_count', true ) ) {
+			woocommerce_result_count();
+		}
+	}
+
+	/**
+	 * @see maybe_result_count() — same reasoning, for the sorting dropdown.
+	 */
+	public function maybe_catalog_ordering() {
+		if ( get_theme_mod( 'souq_archive_show_sorting', true ) ) {
+			woocommerce_catalog_ordering();
+		}
+	}
+
+	/**
+	 * @see __construct() — filters `woocommerce_show_page_title`, read live
+	 * for the same reason as maybe_result_count().
+	 */
+	public function maybe_show_page_title( $show ) {
+		return get_theme_mod( 'souq_archive_show_title', true ) ? $show : false;
+	}
+
+	/**
+	 * @see __construct() — replaces WooCommerce's own two
+	 * `woocommerce_archive_description` callbacks with one that can be
+	 * switched off; both of WooCommerce's own functions already guard
+	 * themselves (a taxonomy archive vs. the plain shop page), so calling
+	 * both here is safe regardless of which archive this is.
+	 */
+	public function maybe_archive_description() {
+		if ( ! get_theme_mod( 'souq_archive_show_description', true ) ) {
+			return;
+		}
+
+		if ( function_exists( 'woocommerce_taxonomy_archive_description' ) ) {
+			woocommerce_taxonomy_archive_description();
+		}
+
+		if ( function_exists( 'woocommerce_product_archive_description' ) ) {
+			woocommerce_product_archive_description();
+		}
+	}
+
+	/**
+	 * @see __construct() — hooked unconditionally on
+	 * `woocommerce_before_main_content`; reads the Customizer setting live.
+	 */
+	public function maybe_breadcrumb() {
+		if ( get_theme_mod( 'souq_archive_show_breadcrumbs', true ) ) {
+			woocommerce_breadcrumb();
+		}
+	}
+
+	/**
+	 * One body class per shop & archive look option, e.g.
+	 * `souq-archive-title-size-large`. Only the non-default choices are
+	 * needed by the stylesheet, but every one is printed so the CSS can stay
+	 * a flat list of single-class selectors.
+	 *
+	 * @see __construct() — filters `body_class`.
+	 *
+	 * @param string[] $classes Body classes.
+	 * @return string[]
+	 */
+	public function archive_body_classes( $classes ) {
+		$align     = Customizer::sanitize_heading_align( get_theme_mod( 'souq_archive_heading_align', 'left' ) );
+		$classes[] = 'souq-archive-heading-' . $align;
+
+		foreach ( Customizer::shop_controls() as $id => $control ) {
+			if ( 'select' !== $control['type'] || 'souq_archive_products_per_page' === $id ) {
+				continue;
+			}
+
+			$value = get_theme_mod( $id, $control['default'] );
+			if ( ! array_key_exists( $value, $control['choices'] ) ) {
+				$value = $control['default'];
+			}
+			$classes[] = sanitize_html_class( str_replace( array( 'souq_archive_', '_' ), array( 'souq-archive-', '-' ), $id ) . '-' . $value );
+		}
+
+		if ( get_theme_mod( 'souq_archive_header_divider', false ) ) {
+			$classes[] = 'souq-archive-header-divider';
+		}
+
 		return $classes;
+	}
+
+	/**
+	 * "Products per page" from the Customizer; “Store default” leaves
+	 * WooCommerce's own value alone.
+	 *
+	 * @param int $per_page Current value.
+	 * @return int
+	 */
+	public function products_per_page( $per_page ) {
+		$chosen = get_theme_mod( 'souq_archive_products_per_page', 'default' );
+		return is_numeric( $chosen ) ? max( 1, (int) $chosen ) : $per_page;
 	}
 
 	/**
@@ -224,7 +414,13 @@ class WooCommerce {
 	}
 
 	public function toolbar_end() {
-		echo '</div>';
+		$content = ob_get_clean();
+
+		if ( '' === trim( (string) $content ) ) {
+			return;
+		}
+
+		echo '<div class="souq-toolbar">' . $content . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce's own result-count/ordering markup, already escaped by WC.
 	}
 
 	/**
@@ -271,7 +467,7 @@ class WooCommerce {
 	 */
 	public function maybe_drop_product_breadcrumb() {
 		if ( function_exists( 'is_product' ) && is_product() ) {
-			remove_action( 'woocommerce_before_main_content', 'woocommerce_breadcrumb', 20 );
+			remove_action( 'woocommerce_before_main_content', array( $this, 'maybe_breadcrumb' ), 20 );
 		}
 	}
 

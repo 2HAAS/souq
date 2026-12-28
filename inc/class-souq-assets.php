@@ -66,6 +66,11 @@ class Assets {
 		$is_woo = function_exists( 'is_woocommerce' ) && ( is_woocommerce() || is_cart() || is_checkout() || is_account_page() );
 		$is_product = function_exists( 'is_product' ) && is_product();
 
+		// Order Error, Order Cancelled and previews of the other order pages
+		// are ordinary pages that need the order styles.
+		$is_order_page = '' !== Order_Pages::current_type();
+		$is_woo        = $is_woo || $is_order_page;
+
 		// The card appears on the homepage, every shop surface and inside PDP
 		// recommendations, so it loads alongside any of them.
 		$needs_card = $is_woo || is_front_page() || is_home() || is_search();
@@ -94,31 +99,9 @@ class Assets {
 
 		// Cart, checkout, order-received and account are a distinct surface
 		// from the catalogue, and is_woocommerce() is false on all of them.
-		if ( function_exists( 'is_cart' ) && ( is_cart() || is_checkout() || is_account_page() ) ) {
+		if ( $is_order_page || ( function_exists( 'is_cart' ) && ( is_cart() || is_checkout() || is_account_page() ) ) ) {
 			$this->style( 'souq-woocommerce', 'woocommerce.css', array( 'souq-components' ) );
 			$this->style( 'souq-commerce', 'commerce.css', array( 'souq-woocommerce' ) );
-		}
-
-		global $post;
-		if (
-			function_exists( 'is_checkout' )
-			&& is_checkout()
-			&& function_exists( 'is_order_received_page' )
-			&& ! is_order_received_page()
-			&& isset( $post->post_content )
-			&& has_shortcode( $post->post_content, 'woocommerce_checkout' )
-		) {
-			$checkout_script = SOUQ_DIR . '/assets/js/checkout.js';
-			wp_enqueue_script(
-				'souq-checkout',
-				SOUQ_URI . '/assets/js/checkout.js',
-				array( 'jquery', 'wc-checkout' ),
-				file_exists( $checkout_script ) ? (string) filemtime( $checkout_script ) : SOUQ_VERSION,
-				array(
-					'strategy'  => 'defer',
-					'in_footer' => true,
-				)
-			);
 		}
 
 		if ( is_front_page() ) {

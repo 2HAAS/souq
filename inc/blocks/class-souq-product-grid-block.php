@@ -141,17 +141,15 @@ class Product_Grid_Block {
 				// already shown — the "never show a product twice in one
 				// view" principle now spans both surfaces, not just the PDP
 				// accordion instances it originally covered.
-				$args['post__not_in'] = array_merge(
-					$args['post__not_in'] ?? array(),
-					class_exists( '\Souq\Recommended_Products' ) ? \Souq\Recommended_Products::get_shown_ids() : array()
-				);
-				$args['meta_query']   = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-					array(
-						'key'   => '_souq_is_recommended',
-						'value' => 'yes',
-					),
-				);
-				$args['orderby'] = 'rand';
+				// The pool pick is shuffled in PHP (not ORDER BY RAND()), already
+				// excludes products shown elsewhere on this page, and respects
+				// catalogue visibility. The category filter above still applies
+				// because the query below intersects with it via post__in.
+				$pool_ids = class_exists( '\Souq\Recommended_Products' )
+					? \Souq\Recommended_Products::get_pool_ids( array(), -1 )
+					: array();
+				$args['post__in'] = $pool_ids ? $pool_ids : array( 0 );
+				$args['orderby']  = 'post__in';
 				break;
 
 			case 'recent':

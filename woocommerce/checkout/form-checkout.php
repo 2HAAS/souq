@@ -25,13 +25,24 @@ if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_requir
 				<?php do_action( 'woocommerce_checkout_before_customer_details' ); ?>
 
 				<div class="col2-set" id="customer_details">
-					<div class="col-1">
-						<?php do_action( 'woocommerce_checkout_billing' ); ?>
-					</div>
+					<?php if ( \Souq\Checkout_Address::is_shipping_first() ) : ?>
+						<?php // Shipping-first: the shipping address is the main form; billing follows as an option. ?>
+						<div class="col-1">
+							<?php do_action( 'woocommerce_checkout_shipping' ); ?>
+						</div>
 
-					<div class="col-2">
-						<?php do_action( 'woocommerce_checkout_shipping' ); ?>
-					</div>
+						<div class="col-2">
+							<?php do_action( 'woocommerce_checkout_billing' ); ?>
+						</div>
+					<?php else : ?>
+						<div class="col-1">
+							<?php do_action( 'woocommerce_checkout_billing' ); ?>
+						</div>
+
+						<div class="col-2">
+							<?php do_action( 'woocommerce_checkout_shipping' ); ?>
+						</div>
+					<?php endif; ?>
 				</div>
 
 				<?php do_action( 'woocommerce_checkout_after_customer_details' ); ?>

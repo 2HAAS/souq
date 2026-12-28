@@ -197,53 +197,6 @@
 }
 
 /* --------------------------------------------------------------------------
-   Newsletter
-   -------------------------------------------------------------------------- */
-
-.souq-newsletter {
-	max-width: 34rem;
-	margin-inline: auto;
-	text-align: center;
-}
-
-.souq-newsletter__intro {
-	margin-inline: auto;
-	margin-bottom: var(--souq-space-md);
-	font-size: 0.875rem;
-	color: var(--souq-color-muted);
-}
-
-.souq-newsletter__form {
-	display: flex;
-	gap: var(--souq-space-2xs);
-}
-
-.souq-newsletter__form .souq-input {
-	flex: 1;
-	min-width: 0;
-}
-
-.souq-newsletter__status {
-	min-height: 1.25rem;
-	margin: var(--souq-space-2xs) 0 0;
-	font-size: 0.8125rem;
-}
-
-.souq-newsletter__status[data-state="success"] {
-	color: var(--souq-color-success);
-}
-
-.souq-newsletter__status[data-state="error"] {
-	color: var(--souq-color-error);
-}
-
-@media (max-width: 520px) {
-	.souq-newsletter__form {
-		flex-direction: column;
-	}
-}
-
-/* --------------------------------------------------------------------------
    Homepage empty state (editors only)
    -------------------------------------------------------------------------- */
 

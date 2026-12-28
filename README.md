@@ -6,7 +6,7 @@
 
 **Souq** is a modular, re-skinable WooCommerce storefront theme for fashion and apparel. It combines an editorial photography-led layout with practical commerce features including variation swatches, size charts, product galleries, Ajax search, recommendations, and a configurable checkout.
 
-[![Version](https://img.shields.io/badge/version-0.3.0-8b4a38)](https://github.com/2HAAS/souq/releases/tag/v0.3.0)
+[![Version](https://img.shields.io/badge/version-0.3.2-8b4a38)](https://github.com/2HAAS/souq/releases/tag/v0.3.2)
 [![WordPress](https://img.shields.io/badge/WordPress-6.4%2B-21759b)](https://wordpress.org/)
 [![WooCommerce](https://img.shields.io/badge/WooCommerce-8.0%2B-96588a)](https://woocommerce.com/)
 [![PHP](https://img.shields.io/badge/PHP-8.0%2B-777bb4)](https://www.php.net/)
@@ -23,6 +23,7 @@
 - **Size charts** - Maintain measurement tables with a tabbed, responsive purchasing panel.
 - **Ajax search** - Fast storefront search with thumbnail results.
 - **Configurable checkout** - Customize address fields and country availability; WooCommerce shipping zones control shipping methods and rates.
+- **Editable order pages** - Order confirmation, thank you, failed payment, order error and cancellation pages, edited in the block editor.
 - **Easy re-branding** - Configure brand colours, typography, logo, header behaviour, and homepage sections in the Customizer.
 - **Block-ready content** - Includes theme JSON settings and a dedicated Souq product-grid block.
 - **Accessibility** - Semantic templates, keyboard controls, visible focus states, and screen-reader-friendly variation controls.
@@ -40,7 +41,7 @@
 
 ### Download a release
 
-1. Download `Souq-0.3.0.zip` from the [latest release](https://github.com/2HAAS/souq/releases/tag/v0.3.0).
+1. Download `Souq-0.3.2.zip` from the [latest release](https://github.com/2HAAS/souq/releases/tag/v0.3.2).
 2. In WordPress, open **Appearance > Themes > Add New > Upload Theme**.
 3. Upload the ZIP, install the theme, and activate it.
 4. Install and activate the [WooCommerce](https://wordpress.org/plugins/woocommerce/) plugin.
@@ -74,6 +75,23 @@ The builder under **Souq > Checkout Form** customizes the classic WooCommerce ch
 The classic checkout places address, shipping, payment, and order notes in the left column. On desktop, the coupon form and live order summary share one panel in the right column. On mobile, that panel follows the checkout fields and appears before Terms and Place Order; WooCommerce shipping zones remain responsible for method selection and prices.
 
 If you keep the WooCommerce Checkout block, its **Shipping Options**, **Payment Options**, and **Order Note** blocks belong inside **Checkout Fields**. Shipping choices appear only when an enabled shipping rate matches the customer's address and cart. Payment choices require at least one enabled payment method.
+
+### Order Pages
+
+**Souq > Order Pages** sets what shoppers see after they press Place Order. **Create missing pages** adds a ready-made page for each outcome, which you then edit like any other WordPress page:
+
+| Page | Shown when |
+| --- | --- |
+| Order Confirmed | The order is Processing or Completed |
+| Thank You | The order is On hold or Pending payment, for example a bank transfer |
+| Payment Failed | The order's payment was declined (Failed) |
+| Order Error | The checkout form was valid, but the order or payment could not be processed |
+| Order Cancelled | The shopper cancelled at the payment provider |
+| Order Not Found | The order link is wrong or no longer valid |
+
+An outcome without a published page uses the built-in design. Text can include `{first_name}`, `{order_number}`, `{order_date}`, `{order_total}`, `{payment_method}`, `{email}` and `{site_name}`. Live order data comes from the Order Summary, Order Details, Order Error Message and Order Button blocks, or the `[souq_order_summary]`, `[souq_order_details]`, `[souq_order_message]` and `[souq_order_button]` shortcodes. Payment instructions and tracking still run if the Order Details block is removed.
+
+The Order Error page opens from the classic checkout only. The WooCommerce Checkout block shows its own errors inline.
 
 ## Development
 

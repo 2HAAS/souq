@@ -17,7 +17,7 @@ if ( ! $product instanceof WC_Product || ! $product->is_purchasable() ) {
 	return;
 }
 
-$is_pre_order = function_exists( '\Souq\Pre_Order::is_pre_order' ) && \Souq\Pre_Order::is_pre_order( $product );
+$is_pre_order = class_exists( '\Souq\Pre_Order' ) && \Souq\Pre_Order::is_pre_order( $product );
 
 $image_id  = $product->get_image_id();
 $thumb_url = $image_id ? wp_get_attachment_image_url( $image_id, 'souq-product-thumb' ) : '';

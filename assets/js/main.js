@@ -199,7 +199,6 @@
 			}
 		} );
 
-		initNewsletterForms();
 		initStickyHeader();
 	} );
 
@@ -257,58 +256,5 @@
 			},
 			{ threshold: 0 }
 		).observe( sentinel );
-	}
-
-	function initNewsletterForms() {
-		document.querySelectorAll( '[data-souq-newsletter]' ).forEach( function ( form ) {
-			const status = form.parentElement.querySelector( '[data-souq-newsletter-status]' );
-			const button = form.querySelector( 'button[type="submit"]' );
-
-			form.addEventListener( 'submit', function ( event ) {
-				event.preventDefault();
-				const email = form.querySelector( 'input[type="email"]' ).value;
-
-				if ( button ) {
-					button.disabled = true;
-				}
-				if ( status ) {
-					status.textContent = '';
-					status.removeAttribute( 'data-state' );
-				}
-
-				const endpoint = ( window.souqConfig && window.souqConfig.restUrl ) ? window.souqConfig.restUrl + 'newsletter' : '/wp-json/souq/v1/newsletter';
-
-				fetch( endpoint, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify( { email: email } ),
-				} )
-					.then( function ( response ) {
-						return response.json().then( function ( data ) {
-							return { ok: response.ok, data: data };
-						} );
-					} )
-					.then( function ( result ) {
-						if ( status ) {
-							status.textContent = result.data.message || ( result.ok ? '' : 'Something went wrong.' );
-							status.setAttribute( 'data-state', result.ok ? 'success' : 'error' );
-						}
-						if ( result.ok ) {
-							form.reset();
-						}
-					} )
-					.catch( function () {
-						if ( status ) {
-							status.textContent = 'Something went wrong. Please try again.';
-							status.setAttribute( 'data-state', 'error' );
-						}
-					} )
-					.finally( function () {
-						if ( button ) {
-							button.disabled = false;
-						}
-					} );
-			} );
-		} );
 	}
 } )();
